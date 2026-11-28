@@ -27,7 +27,7 @@ Consulta la [guía de instalación](../installation.md) en inglés para ver las 
 
 - **Menú principal**. Usa ↑ / ↓ para elegir una opción, ← / → para cambiar un ajuste y Enter para confirmar. Selecciona **Idioma** para cambiar el idioma del juego.
 - **Informe de misión**. Pulsa la barra espaciadora para despegar.
-- **En vuelo**. Usa ← / → para girar, ↑ para acelerar y la barra espaciadora para disparar. Pulsa Esc para pausar una partida en solitario.
+- **En vuelo**. Gira con el ratón, A / D o ← / →. Acelera con W o ↑, frena con S o ↓ y dispara con la barra espaciadora o el botón izquierdo del ratón. Pulsa Esc para pausar una partida en solitario.
 - **A pie**. Muévete con WASD o las flechas. Apunta con el ratón y dispara con la barra espaciadora o el botón izquierdo del ratón.
 - **En pausa**. Pulsa Enter para continuar o Esc para volver al menú principal.
 - **Tras una misión**. Pulsa Enter para abrir el **Mercado de mercenarios**. Usa ↑ / ↓ para elegir y Enter para comprar una mejora o pasar al siguiente informe.

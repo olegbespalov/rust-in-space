@@ -6,23 +6,56 @@ use crate::game::{Pilot, MAX_PILOTS};
 use crate::systems::wrap_around;
 use macroquad::prelude::*;
 
+const MOUSE_AIM_DEAD_ZONE: f32 = 8.0;
+
 #[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PilotInput {
     pub left: bool,
     pub right: bool,
     pub thrust: bool,
+    pub brake: bool,
     pub fire: bool,
+    pub heading: Option<i16>,
     pub ground: GroundInput,
 }
 
 impl PilotInput {
-    pub fn keyboard() -> Self {
-        Self {
-            left: is_key_down(KeyCode::Left),
-            right: is_key_down(KeyCode::Right),
-            thrust: is_key_down(KeyCode::Up),
-            fire: is_key_down(KeyCode::Space),
-            ..Self::default()
+    pub fn thrusting(self) -> bool {
+        self.thrust && !self.brake
+    }
+}
+
+#[derive(Default)]
+pub struct FlightControls {
+    mouse_aim: bool,
+}
+
+impl FlightControls {
+    pub fn sample(&mut self, ship_on_screen: Vec2, viewport: Rect) -> PilotInput {
+        let left = is_key_down(KeyCode::A) || is_key_down(KeyCode::Left);
+        let right = is_key_down(KeyCode::D) || is_key_down(KeyCode::Right);
+        let cursor: Vec2 = mouse_position().into();
+        let inside = viewport.contains(cursor);
+        let mouse_pressed = inside && is_mouse_button_pressed(MouseButton::Left);
+        let mouse_fire = mouse_pressed || (inside && is_mouse_button_down(MouseButton::Left));
+        if left || right {
+            self.mouse_aim = false;
+        } else if inside && (mouse_pressed || mouse_delta_position() != Vec2::ZERO) {
+            self.mouse_aim = true;
+        }
+
+        let offset = cursor - ship_on_screen;
+        let heading =
+            (self.mouse_aim && inside && offset.length_squared() >= MOUSE_AIM_DEAD_ZONE.powi(2))
+                .then(|| offset.y.atan2(offset.x).to_degrees().round() as i16);
+        PilotInput {
+            left,
+            right,
+            thrust: is_key_down(KeyCode::W) || is_key_down(KeyCode::Up),
+            brake: is_key_down(KeyCode::S) || is_key_down(KeyCode::Down),
+            fire: is_key_down(KeyCode::Space) || is_key_pressed(KeyCode::Space) || mouse_fire,
+            heading,
+            ..PilotInput::default()
         }
     }
 }
@@ -57,18 +90,22 @@ pub(crate) fn advance_ship_movement(
     bounds: Vec2,
     dt: f32,
 ) {
-    if input.left {
-        ship.rotation -= ROTATION_SPEED * dt;
-    }
-    if input.right {
-        ship.rotation += ROTATION_SPEED * dt;
+    let turn = ROTATION_SPEED * dt;
+    if input.left || input.right {
+        let direction = f32::from(i8::from(input.right) - i8::from(input.left));
+        ship.rotation += direction * turn;
+    } else if let Some(heading) = input.heading {
+        let delta = (f32::from(heading) - ship.rotation + 180.0).rem_euclid(360.0) - 180.0;
+        ship.rotation += delta.clamp(-turn, turn);
     }
 
     let rotation_rad = ship.rotation.to_radians();
     let ship_dir = vec2(rotation_rad.cos(), rotation_rad.sin());
 
-    ship.engine.update(dt, input.thrust);
-    if ship.engine.current_thrust > 0.0 {
+    ship.engine.update(dt, input.thrusting());
+    if input.brake {
+        ship.vel = ship.vel.move_towards(Vec2::ZERO, acceleration * dt);
+    } else if ship.engine.current_thrust > 0.0 {
         let thrust_force = ship.engine.current_thrust * acceleration;
         ship.vel += ship_dir * thrust_force * dt;
     }
@@ -132,6 +169,45 @@ pub(super) fn update_pilots(game: &mut super::Game, inputs: [PilotInput; MAX_PIL
 mod tests {
     use super::*;
     use crate::game::{BuyUpgradeResult, Game};
+
+    #[test]
+    fn mouse_heading_uses_the_shortest_turn_and_keyboard_takes_priority() {
+        let bounds = vec2(800.0, 600.0);
+        let mut ship = create_ship(ShipKind::Alpha, bounds / 2.0);
+        ship.rotation = 350.0;
+        let mut input = PilotInput {
+            heading: Some(5),
+            ..PilotInput::default()
+        };
+
+        advance_ship_movement(&mut ship, ACCELERATION, input, bounds, 0.05);
+        assert_eq!(ship.rotation, 360.0);
+        advance_ship_movement(&mut ship, ACCELERATION, input, bounds, 0.05);
+        assert_eq!(ship.rotation, 365.0);
+
+        input.left = true;
+        advance_ship_movement(&mut ship, ACCELERATION, input, bounds, 0.05);
+        assert_eq!(ship.rotation, 355.0);
+    }
+
+    #[test]
+    fn braking_reduces_speed_without_reversing_and_overrides_thrust() {
+        let bounds = vec2(800.0, 600.0);
+        let mut ship = create_ship(ShipKind::Alpha, bounds / 2.0);
+        ship.vel = vec2(30.0, -40.0);
+        ship.engine.current_thrust = 1.0;
+        let input = PilotInput {
+            thrust: true,
+            brake: true,
+            ..PilotInput::default()
+        };
+
+        advance_ship_movement(&mut ship, ACCELERATION, input, bounds, 0.1);
+        assert!((ship.vel - vec2(21.0, -28.0)).length() < 0.001);
+        assert!(ship.engine.current_thrust < 1.0);
+        advance_ship_movement(&mut ship, ACCELERATION, input, bounds, 0.3);
+        assert_eq!(ship.vel, Vec2::ZERO);
+    }
 
     #[test]
     fn buying_dual_cannons_changes_the_volley_for_each_ship() {

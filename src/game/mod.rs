@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use player::advance_ship_movement;
 use player::create_ship;
-pub use player::PilotInput;
+pub use player::{FlightControls, PilotInput};
 
 pub const MAX_PILOTS: usize = 4;
 const SPAWN_OFFSETS: [Vec2; MAX_PILOTS] = [

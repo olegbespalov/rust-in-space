@@ -1,6 +1,6 @@
 # Local network co-op
 
-Rust in Space supports campaigns for up to four pilots over an IPv4 local network. One player hosts the session; the host runs the simulation and shares game state with connected players. Both computers need compatible game versions.
+Rust in Space supports campaigns for up to four pilots over an IPv4 local network. One player hosts the session; the host runs the simulation and shares game state with connected players. The host and guests need builds that support LAN protocol 17.
 
 ## Start a session
 
@@ -20,7 +20,7 @@ After you join a lobby, the game remembers its IPv4 address and fills it in the 
 - Space missions with multiple pilots have more asteroids and count-based objectives, 25% more frequent regular enemy spawns, and 50% more Dreadnought health. In Nebula, the spawn warning is shorter to maintain the increased spawn rate.
 - The camera follows each player's ship across the 1920 × 1080 arena. The minimap shows teammates, enemies, and asteroids. The roster below it shows each teammate's current and maximum hull HP.
 - When destroyed, a pilot spectates a surviving teammate until the next mission. **Esc** opens that pilot's menu while the battle continues.
-- In mission six, **Rust Mine**, all pilots see the full mine yard and fight on foot. Move with WASD or the arrow keys, aim with the mouse, and fire with Space or the left mouse button. Each additional pilot at deployment adds four robots per wave. The host generates the cover layout for the whole team. Fallen pilots watch their teammates until the next mission. Both host and guests need a build that supports LAN protocol 16.
+- In mission six, **Rust Mine**, all pilots see the full mine yard and fight on foot. Move with WASD or the arrow keys, aim with the mouse, and fire with Space or the left mouse button. Each additional pilot at deployment adds four robots per wave. The host generates the cover layout for the whole team. Fallen pilots watch their teammates until the next mission.
 - A guest who disconnects can rejoin from the host lobby between campaigns. If only the host remains, the next mission uses single-pilot settings. LAN scores stay in the session.
 
 ## Troubleshooting

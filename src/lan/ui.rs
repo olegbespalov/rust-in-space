@@ -5,7 +5,7 @@ use super::Browser;
 use crate::audio::{AudioState, MusicTrack};
 use crate::components::Ship;
 use crate::draw::*;
-use crate::game::{Game, PilotInput, UpgradeSelection, MAX_PILOTS};
+use crate::game::{FlightControls, Game, PilotInput, UpgradeSelection, MAX_PILOTS};
 use crate::ground_view;
 use crate::resources::Resources;
 use macroquad::prelude::*;
@@ -15,6 +15,13 @@ const HOSTS_VISIBLE: usize = 4;
 
 fn view_size(bounds: Vec2) -> Vec2 {
     vec2(screen_width().max(1.0), screen_height().max(1.0)).min(bounds)
+}
+
+fn battle_viewport(view_size: Vec2) -> Rect {
+    let window = vec2(screen_width(), screen_height());
+    let size = view_size * (window / view_size).min_element();
+    let offset = (window - size) / 2.0;
+    Rect::new(offset.x, offset.y, size.x, size.y)
 }
 
 pub(super) enum BrowserAction {
@@ -191,6 +198,8 @@ pub(super) struct SessionUi {
     followed_slot: Option<usize>,
     selection: UpgradeSelection,
     menu: bool,
+    flight_controls: FlightControls,
+    predicted_ship_position: Option<Vec2>,
 }
 
 pub(super) struct GuestView<'a> {
@@ -228,6 +237,8 @@ impl SessionUi {
             self.revision = Some(state.revision);
             self.phase_started_at = get_time();
             self.followed_slot = None;
+            self.flight_controls = FlightControls::default();
+            self.predicted_ship_position = None;
         }
         let playing = state.phase == Phase::Playing;
         if is_key_pressed(KeyCode::Escape) {
@@ -334,7 +345,14 @@ impl SessionUi {
                     }
                 } else {
                     if !self.menu && pilot.is_alive() {
-                        controls.input = PilotInput::keyboard();
+                        let bounds = state.game.bounds;
+                        let size = view_size(bounds);
+                        let viewport = battle_viewport(size);
+                        let ship_position = self.predicted_ship_position.unwrap_or(pilot.ship.pos);
+                        let area = battle_area(bounds, size, ship_position);
+                        let ship_on_screen = viewport.point()
+                            + (ship_position - area.point()) * (viewport.size() / area.size());
+                        controls.input = self.flight_controls.sample(ship_on_screen, viewport);
                     }
                     let (world, local_ship) = guest.map_or((state.game, None), |guest| {
                         let ship = guest.prediction.advance(
@@ -346,6 +364,7 @@ impl SessionUi {
                         );
                         (guest.world, ship)
                     });
+                    self.predicted_ship_position = local_ship.as_ref().map(|ship| ship.pos);
                     self.battle(state, world, slot, local_ship.as_ref(), res);
                 }
             }
@@ -495,7 +514,7 @@ impl SessionUi {
         }
         audio.set_engine_active(
             &res.audio,
-            controls.input.thrust,
+            controls.input.thrusting(),
             pilot.ship.engine.current_thrust,
         );
         controls
@@ -513,10 +532,14 @@ impl SessionUi {
         let switch = !self.menu && is_key_pressed(KeyCode::Tab);
         let focus = battle_focus(game, slot, self.followed_slot, switch);
         self.followed_slot = Some(focus);
+        let focus_position = ship
+            .filter(|_| focus == slot)
+            .or_else(|| game.pilots[focus].as_ref().map(|pilot| &pilot.ship))
+            .map_or(game.bounds / 2.0, |ship| ship.pos);
         let view = LanView {
             slot,
             focus,
-            area: battle_area(game, focus, view_size, ship.filter(|_| focus == slot)),
+            area: battle_area(game.bounds, view_size, focus_position),
             names: std::array::from_fn(|index| state.player_name(index)),
             local_ship: ship,
             world: game,
@@ -545,16 +568,14 @@ impl SessionUi {
         render_battle_hud(state.game, Some(view), res);
         set_default_camera();
 
-        let window = vec2(screen_width(), screen_height());
-        let size = view_size * (window / view_size).min_element();
-        let offset = (window - size) / 2.0;
+        let viewport = battle_viewport(view_size);
         draw_texture_ex(
             &target.texture,
-            offset.x,
-            offset.y,
+            viewport.x,
+            viewport.y,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(size),
+                dest_size: Some(viewport.size()),
                 flip_y: true,
                 ..Default::default()
             },
@@ -584,11 +605,8 @@ fn battle_focus(game: &Game, local: usize, followed: Option<usize>, switch: bool
     current
 }
 
-fn battle_area(game: &Game, slot: usize, view_size: Vec2, ship: Option<&Ship>) -> Rect {
-    let focus = ship
-        .or_else(|| game.pilots[slot].as_ref().map(|pilot| &pilot.ship))
-        .map_or(game.bounds / 2.0, |ship| ship.pos);
-    let origin = (focus - view_size / 2.0).clamp(Vec2::ZERO, game.bounds - view_size);
+fn battle_area(bounds: Vec2, view_size: Vec2, focus: Vec2) -> Rect {
+    let origin = (focus - view_size / 2.0).clamp(Vec2::ZERO, bounds - view_size);
     Rect::new(origin.x, origin.y, view_size.x, view_size.y)
 }
 
@@ -816,13 +834,11 @@ mod tests {
         assert_eq!(battle_focus(&game, slot, Some(HOST), true), slot);
         let viewport = vec2(1280.0, 720.0);
         assert_eq!(
-            battle_area(&game, slot, viewport, None).point(),
+            battle_area(game.bounds, viewport, FIELD).point(),
             FIELD - viewport
         );
-        let mut predicted = game.pilots[slot].as_ref().unwrap().ship.clone();
-        predicted.pos = FIELD / 2.0;
         assert_eq!(
-            battle_area(&game, slot, viewport, Some(&predicted)).point(),
+            battle_area(game.bounds, viewport, FIELD / 2.0).point(),
             (FIELD - viewport) / 2.0
         );
 
@@ -831,7 +847,7 @@ mod tests {
         let focus = battle_focus(&game, slot, Some(slot), false);
         assert_eq!(focus, HOST);
         assert_eq!(
-            battle_area(&game, focus, viewport, None).point(),
+            battle_area(game.bounds, viewport, game.solo_pilot().ship.pos).point(),
             Vec2::ZERO
         );
     }

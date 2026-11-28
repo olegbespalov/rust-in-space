@@ -90,6 +90,7 @@ async fn main() {
     let mut save_timer = None;
     audio.play_music(&resources.audio, MusicTrack::Menu);
     let mut game = Game::new(vec2(screen_width(), screen_height()));
+    let mut flight_controls = FlightControls::default();
     let mut retry_available = false;
     let mut menu_selection = MenuItem::Start;
     let mut upgrade_selection = UpgradeSelection::default();
@@ -418,6 +419,7 @@ async fn main() {
                 if elapsed >= game.current_mission.arrival_duration() {
                     game.bounds = vec2(screen_width(), screen_height());
                     game.start_mission();
+                    flight_controls = FlightControls::default();
                     audio.play_music(&resources.audio, MusicTrack::Gameplay);
                     state = GameState::Playing;
                 } else {
@@ -434,24 +436,22 @@ async fn main() {
                     let dt = frame_dt;
                     audio.play_music(&resources.audio, MusicTrack::Gameplay);
                     let on_foot = game.ground.is_some();
-                    audio.set_engine_active(
-                        &resources.audio,
-                        !on_foot && is_key_down(KeyCode::Up),
-                        game.solo_pilot().ship.engine.current_thrust,
-                    );
-
+                    let bounds = vec2(screen_width(), screen_height());
                     let mut inputs = [PilotInput::default(); MAX_PILOTS];
                     inputs[0] = if on_foot {
                         ground_view::controls()
                     } else {
-                        PilotInput::keyboard()
+                        flight_controls.sample(
+                            game.solo_pilot().ship.pos,
+                            Rect::new(0.0, 0.0, bounds.x, bounds.y),
+                        )
                     };
-                    let outcome = game.step(
-                        inputs,
-                        vec2(screen_width(), screen_height()),
-                        dt,
-                        get_time(),
+                    audio.set_engine_active(
+                        &resources.audio,
+                        inputs[0].thrusting(),
+                        game.solo_pilot().ship.engine.current_thrust,
                     );
+                    let outcome = game.step(inputs, bounds, dt, get_time());
 
                     if matches!(outcome, BattleOutcome::Defeat) {
                         audio.set_engine_active(&resources.audio, false, 0.0);

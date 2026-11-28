@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const FIELD: Vec2 = vec2(1920.0, 1080.0);
 pub(super) const HOST: usize = 0;
-const VERSION: u16 = 16;
+const VERSION: u16 = 17;
 const MAX_NAME_CHARS: usize = 24;
 pub(super) const STEP: f64 = 1.0 / 60.0;
 pub(super) const VICTORY_DURATION: f64 = 3.0;
@@ -409,8 +409,10 @@ impl GuestPeer {
         self.pressed.left |= keys.left && !self.input.left;
         self.pressed.right |= keys.right && !self.input.right;
         self.pressed.thrust |= keys.thrust && !self.input.thrust;
+        self.pressed.brake |= keys.brake && !self.input.brake;
         self.pressed.fire |= keys.fire && !self.input.fire;
         if keys.fire && !self.input.fire {
+            self.pressed.heading = keys.heading;
             self.pressed.ground.aim = keys.ground.aim;
         }
         for axis in 0..keys.ground.movement.len() {
@@ -434,13 +436,20 @@ impl GuestPeer {
         }
         self.applied_input.steps += 1;
         let pressed = std::mem::take(&mut self.pressed);
+        let fire_tap = pressed.fire && !self.input.fire;
         PilotInput {
             left: self.input.left || pressed.left,
             right: self.input.right || pressed.right,
             thrust: self.input.thrust || pressed.thrust,
+            brake: self.input.brake || pressed.brake,
             fire: self.input.fire || pressed.fire,
+            heading: if fire_tap {
+                pressed.heading
+            } else {
+                self.input.heading
+            },
             ground: crate::game::ground::GroundInput {
-                aim: if pressed.fire && !self.input.fire {
+                aim: if fire_tap {
                     pressed.ground.aim.or(self.input.ground.aim)
                 } else {
                     self.input.ground.aim
@@ -1118,6 +1127,7 @@ mod tests {
 
         let tap = PilotInput {
             fire: true,
+            heading: Some(90),
             ..PilotInput::default()
         };
         guest.send(None, tap, Instant::now()).unwrap();
@@ -1136,6 +1146,11 @@ mod tests {
         assert!(remote.pressed.fire);
         assert!(!remote.input.fire);
 
+        let start_rotation = host.campaign.game.pilots[GUEST]
+            .as_ref()
+            .unwrap()
+            .ship
+            .rotation;
         let half_step = (STEP / 2.0) as f32;
         assert!(!host
             .update(half_step, PilotInput::default(), Instant::now())
@@ -1147,6 +1162,14 @@ mod tests {
         assert!(host
             .update(half_step, PilotInput::default(), Instant::now())
             .contains(&AudioCue::PlayerShot));
+        assert!(
+            host.campaign.game.pilots[GUEST]
+                .as_ref()
+                .unwrap()
+                .ship
+                .rotation
+                > start_rotation
+        );
         let remote = host.guests[GUEST].as_ref().unwrap();
         assert_eq!(remote.applied_input.sequence, remote.input_sequence);
         assert_eq!(remote.applied_input.steps, 1);
@@ -1177,8 +1200,8 @@ mod tests {
         let pilot = state.game.pilots[GUEST].as_ref().unwrap();
         let start = pilot.ship.pos;
         let input = PilotInput {
-            right: true,
             thrust: true,
+            heading: Some(90),
             ..PilotInput::default()
         };
         let half_step = (STEP / 2.0) as f32;

@@ -27,7 +27,7 @@ Details für deine Plattform findest du in der [Installationsanleitung](../insta
 
 - **Hauptmenü**. Mit ↑ / ↓ wählst du einen Menüpunkt, mit ← / → änderst du eine Einstellung und mit Enter bestätigst du die Auswahl. Unter **Sprache** stellst du die Spielsprache ein.
 - **Einsatzbesprechung**. Drück die Leertaste, um die Mission zu starten.
-- **Im Flug**. Mit ← / → drehst du das Schiff, mit ↑ gibst du Schub und mit der Leertaste schießt du. Im Einzelspiel öffnet Esc das Pausenmenü.
+- **Im Flug**. Steuere mit der Maus, A / D oder ← / →. Gib Schub mit W oder ↑, bremse mit S oder ↓ und schieß mit der Leertaste oder der linken Maustaste. Im Einzelspiel öffnet Esc das Pausenmenü.
 - **Zu Fuß**. Beweg dich mit WASD oder den Pfeiltasten. Ziele mit der Maus und schieß mit der Leertaste oder der linken Maustaste.
 - **Pause**. Drück Enter zum Weiterspielen oder Esc, um ins Hauptmenü zurückzukehren.
 - **Nach der Mission**. Drück Enter, um den **Söldnermarkt** zu öffnen. Wähle mit ↑ / ↓ und bestätige mit Enter den Kauf oder den Wechsel zur nächsten Einsatzbesprechung.

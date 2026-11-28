@@ -29,7 +29,7 @@ See the [installation guide](docs/installation.md) for platform-specific setup.
 
 - **Main menu**. Use ↑ / ↓ to select an item, ← / → to change a setting, and Enter to confirm. Select **Language** to change the game language.
 - **Briefing**. Press Space to launch.
-- **In flight**. Use ← / → to rotate, ↑ to thrust, Space to shoot, and Esc to pause in solo play.
+- **In flight**. Steer with the mouse, A / D, or ← / →. Use W or ↑ to thrust, S or ↓ to brake, and Space or the left mouse button to shoot. Press Esc to pause in solo play.
 - **On foot**. Move with WASD or the arrow keys. Aim with the mouse and fire with Space or the left mouse button.
 - **Paused**. Press Enter to resume or Esc to return to the main menu.
 - **After a mission**. Press Enter to open the **Mercenary Market**. Use ↑ / ↓ to choose an upgrade, then Enter to buy it or continue to the next briefing.
