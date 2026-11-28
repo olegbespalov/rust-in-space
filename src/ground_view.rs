@@ -1,9 +1,9 @@
 use crate::draw::draw_menu_label;
-use crate::draw::hud::{Hud, DETAIL, METER_STRIDE};
+use crate::draw::hud::{inventory_label, Hud, DETAIL, METER_STRIDE};
 use crate::game::ground::{
-    self, CoverKind, GroundBattle, GroundCover, GroundInput, GroundPickup, GroundPilot,
+    self, CoverKind, GroundBattle, GroundCover, GroundInput, GroundPickupKind, GroundPilot,
 };
-use crate::game::{PilotInput, MAX_PILOTS};
+use crate::game::{Game, PilotInput, MAX_PILOTS};
 use crate::resources::Resources;
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
@@ -202,8 +202,7 @@ pub fn draw_cursor() {
 
 pub fn render(
     battle: &GroundBattle,
-    hud: &GroundBattle,
-    score: u32,
+    game: &Game,
     slot: usize,
     names: Option<[&str; MAX_PILOTS]>,
     local: Option<GroundPilot>,
@@ -222,11 +221,13 @@ pub fn render(
     }
 
     for &pickup in &battle.pickups {
-        let position = pickup.position();
+        let position = pickup.pos;
         let pulse = 0.6 + 0.25 * (battle.elapsed * 5.0).cos();
-        let (sprite, light) = match pickup {
-            GroundPickup::Health => (&res.loot_health, color(0x67bd9d)),
-            GroundPickup::RapidFire => (&res.loot_rapid_fire, color(0x84d0f0)),
+        let (sprite, light) = match pickup.kind {
+            GroundPickupKind::Health(_) => (&res.loot_health, color(0x67bd9d)),
+            GroundPickupKind::RapidFire => (&res.loot_rapid_fire, color(0x84d0f0)),
+            GroundPickupKind::Scrap(_) => (&res.loot_scrap, color(0xd18e67)),
+            GroundPickupKind::Gold(_) => (&res.loot_rare, GOLD),
         };
         draw_circle(
             position.x,
@@ -334,7 +335,9 @@ pub fn render(
             }
         }
     }
-    render_hud(hud, score, slot, names, &view, res);
+    if let Some(hud) = &game.ground {
+        render_hud(hud, game, slot, names, &view, res);
+    }
 }
 
 fn draw_cover(cover: GroundCover) {
@@ -446,7 +449,7 @@ pub fn arrival(elapsed: f32, res: &Resources) {
 
 fn render_hud(
     battle: &GroundBattle,
-    score: u32,
+    game: &Game,
     slot: usize,
     names: Option<[&str; MAX_PILOTS]>,
     view: &Viewport,
@@ -455,20 +458,26 @@ fn render_hud(
     let size = ground::FIELD * view.scale;
     let hud = Hud::new(Rect::new(view.offset.x, view.offset.y, size.x, size.y));
     let mut args = fluent_bundle::FluentArgs::new();
-    args.set("wave", battle.wave);
-    args.set("total", ground::WAVE_COUNT);
-    args.set("remaining", battle.remaining);
-    args.set("seconds", battle.spawn_in.ceil() as u32);
-    let wave = res.lang.format("ground_wave", Some(&args));
-    let status = res.lang.format(
-        if battle.intermission() {
-            "ground_next_wave"
-        } else {
-            "ground_remaining"
-        },
-        Some(&args),
-    );
-    hud.objectives(&wave, &[(status, DETAIL)], res);
+    if battle.reward_time > 0.0 {
+        args.set("seconds", battle.reward_time.ceil() as u32);
+        let status = res.lang.format("ground_collect_gold", Some(&args));
+        hud.objectives(&res.lang.t("mission_complete"), &[(status, GOLD)], res);
+    } else if battle.waves_cleared < ground::WAVE_COUNT {
+        args.set("wave", battle.wave);
+        args.set("total", ground::WAVE_COUNT);
+        args.set("remaining", battle.remaining);
+        args.set("seconds", battle.spawn_in.ceil() as u32);
+        let wave = res.lang.format("ground_wave", Some(&args));
+        let status = res.lang.format(
+            if battle.intermission() {
+                "ground_next_wave"
+            } else {
+                "ground_remaining"
+            },
+            Some(&args),
+        );
+        hud.objectives(&wave, &[(status, DETAIL)], res);
+    }
 
     let pilots = battle
         .pilots
@@ -490,9 +499,14 @@ fn render_hud(
         );
     }
 
-    let score = format!("{} {score}", res.lang.t("score"));
+    let score = format!("{} {}", res.lang.t("score"), game.score);
     let top = battle.pilots.iter().flatten().count().div_ceil(2) as f32 * METER_STRIDE;
-    let next_row = hud.status(top, &[(&score, WHITE)], res);
+    let next_row = if let Some(pilot) = &game.pilots[slot] {
+        let inventory = inventory_label(&pilot.ship, res);
+        hud.status(top, &[(&score, WHITE), (&inventory, DETAIL)], res)
+    } else {
+        hud.status(top, &[(&score, WHITE)], res)
+    };
     if let Some(note) = battle.pilots[slot].as_ref().and_then(|pilot| {
         if !pilot.is_alive() && names.is_some() {
             Some(res.lang.t("ground_spectating"))

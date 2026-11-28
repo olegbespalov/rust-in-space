@@ -1,6 +1,6 @@
 # Local network co-op
 
-Rust in Space supports campaigns for up to four pilots over an IPv4 local network. One player hosts the session; the host runs the simulation and shares game state with connected players. The host and guests need builds that support LAN protocol 17.
+Rust in Space supports campaigns for up to four pilots over an IPv4 local network. One player hosts the session; the host runs the simulation and shares game state with connected players. The host and guests need builds that support LAN protocol 18.
 
 ## Start a session
 

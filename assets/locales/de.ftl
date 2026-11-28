@@ -188,6 +188,7 @@ ground_fire = Feuer · Leertaste / Linksklick
 ground_wave = Welle { $wave } / { $total }
 ground_remaining = Verbleibende Roboter · { $remaining }
 ground_next_wave = Nächste Welle in { $seconds } s
+ground_collect_gold = Gold einsammeln · { $seconds } s
 ground_suit = Gesundheit
 ground_spectating = Zuschauen
 ground_rapid_fire = Schnellfeuer · { $seconds } s

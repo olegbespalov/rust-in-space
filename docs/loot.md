@@ -38,3 +38,7 @@ When scrap drops, the three pile sizes are equally likely. Enemy ships have inde
 ## Ground pickups
 
 In [Rust Mine](gameplay.md#ground-combat), a health pack appears after the first wave and restores up to 35 suit HP. A rapid-fire boost appears after the second wave and speeds up the carbine for 9 seconds. Each pickup benefits the pilot who collects it.
+
+Destroyed robots have a 25% chance to drop a pickup. The drop can be 5 scrap, a health pack worth up to 15 suit HP, or a 9-second rapid-fire boost. Walk over a pickup to collect it.
+
+After the last wave, six piles of 3 gold scatter around the mine yard. You have up to 15 seconds to collect them. The victory screen opens when all the gold is collected or the timer expires. In co-op, each pile goes to the pilot who picks it up. Scrap and gold carry over to the upgrade bay.

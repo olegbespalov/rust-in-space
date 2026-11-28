@@ -1,10 +1,7 @@
 use super::{ACTOR_RADIUS, ARENA_INSET, FIELD};
 use macroquad::{prelude::*, rand::RandGenerator};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{hash_map::RandomState, VecDeque},
-    hash::BuildHasher,
-};
+use std::collections::VecDeque;
 
 const CELL: f32 = 40.0;
 const COLUMNS: usize = ((FIELD.x - ARENA_INSET.x * 2.0) / CELL) as usize + 1;
@@ -49,13 +46,7 @@ impl GroundCover {
     }
 }
 
-pub(super) fn generate_cover() -> Vec<GroundCover> {
-    generate_layout(RandomState::new().hash_one(()))
-}
-
-fn generate_layout(seed: u64) -> Vec<GroundCover> {
-    let random = RandGenerator::new();
-    random.srand(seed);
+pub(super) fn generate_cover(random: &RandGenerator) -> Vec<GroundCover> {
     // Slots leave the center, pickups, and all four entrances free. Jitter moves
     // the cover inside each slot while keeping corridors wide enough for robots.
     let mut slots = [
@@ -214,21 +205,23 @@ fn point(cell: usize) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::ground::{GroundPickup, GATES};
+    use crate::game::ground::{GATES, HEALTH_STATION, RAPID_FIRE_STATION};
 
     #[test]
     fn layouts_vary_and_leave_clear_entrances_and_pickups() {
-        let first = generate_layout(0);
+        let random = RandGenerator::new();
+        random.srand(0);
+        let first = generate_cover(&random);
         let mut varied = false;
         for seed in 1..=24 {
-            let layout = generate_layout(seed);
+            random.srand(seed);
+            let layout = generate_cover(&random);
             varied |= layout != first;
             assert_eq!(layout.len(), 8);
-            let reserved = GATES.into_iter().chain([
-                FIELD / 2.0,
-                GroundPickup::Health.position(),
-                GroundPickup::RapidFire.position(),
-            ]);
+            let reserved =
+                GATES
+                    .into_iter()
+                    .chain([FIELD / 2.0, HEALTH_STATION, RAPID_FIRE_STATION]);
             for position in reserved {
                 assert!(layout
                     .iter()

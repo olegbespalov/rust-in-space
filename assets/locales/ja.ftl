@@ -188,6 +188,7 @@ ground_fire = 射撃 · スペース / 左クリック
 ground_wave = ウェーブ { $wave } / { $total }
 ground_remaining = 残りのロボット · { $remaining }
 ground_next_wave = 次のウェーブまで { $seconds } 秒
+ground_collect_gold = ゴールドを回収 · 残り { $seconds } 秒
 ground_suit = 体力
 ground_spectating = 観戦中
 ground_rapid_fire = 連射強化 · { $seconds } 秒

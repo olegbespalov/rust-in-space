@@ -188,6 +188,7 @@ ground_fire = 射击 · 空格 / 左键
 ground_wave = 第 { $wave } / { $total } 波
 ground_remaining = 剩余机器人 · { $remaining }
 ground_next_wave = { $seconds } 秒后开始下一波
+ground_collect_gold = 收集黄金 · 剩余 { $seconds } 秒
 ground_suit = 生命值
 ground_spectating = 观战中
 ground_rapid_fire = 快速射击 · { $seconds } 秒

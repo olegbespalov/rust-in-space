@@ -188,6 +188,7 @@ ground_fire = Fire · Space / LMB
 ground_wave = Wave { $wave } / { $total }
 ground_remaining = Robots remaining · { $remaining }
 ground_next_wave = Next wave in { $seconds } s
+ground_collect_gold = Collect the gold · { $seconds } s
 ground_suit = Suit health
 ground_spectating = Spectating
 ground_rapid_fire = Rapid fire · { $seconds } s

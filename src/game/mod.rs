@@ -340,9 +340,11 @@ impl Game {
             self.score = self
                 .score
                 .saturating_add(tick.damage.iter().sum::<u32>() * SCORE_PER_ENEMY_HP);
-            for (pilot, damage) in self.pilots.iter_mut().zip(tick.damage) {
+            for (slot, pilot) in self.pilots.iter_mut().enumerate() {
                 if let Some(pilot) = pilot {
-                    pilot.mission_points += damage as f32;
+                    pilot.mission_points += tick.damage[slot] as f32;
+                    pilot.ship.scrap += tick.scrap[slot];
+                    pilot.ship.rare_metal += tick.gold[slot];
                 }
             }
             return tick.outcome;
@@ -752,20 +754,45 @@ mod tests {
             }
             outcome = game.step(inputs, ground::FIELD, dt, f64::from(frame) * f64::from(dt));
             game.drain_audio_cues();
-            if !matches!(outcome, BattleOutcome::Playing) {
+            if !matches!(outcome, BattleOutcome::Playing)
+                || game.mission_progress.waves_cleared == ground::WAVE_COUNT
+            {
                 break;
             }
         }
 
-        assert!(matches!(outcome, BattleOutcome::Success));
+        assert!(matches!(outcome, BattleOutcome::Playing));
         assert_eq!(game.mission_progress.waves_cleared, 3);
         assert_eq!(game.score, (8 + 12 + 16) * 36 * SCORE_PER_ENEMY_HP);
+        assert_eq!(game.solo_pilot().ship.rare_metal, rare_metal);
+        let battle = game.ground.as_ref().unwrap();
+        assert_eq!(battle.reward_time, 15.0);
+        assert!(battle.shots.is_empty());
+        let gold_positions: Vec<_> = battle
+            .pickups
+            .iter()
+            .filter_map(|pickup| {
+                matches!(pickup.kind, ground::GroundPickupKind::Gold(_)).then_some(pickup.pos)
+            })
+            .collect();
+        assert_eq!(gold_positions.len(), ground::GOLD_PILES);
+        for pos in gold_positions {
+            game.ground.as_mut().unwrap().pilots[0]
+                .as_mut()
+                .unwrap()
+                .pos = pos;
+            outcome = game.step([PilotInput::default(); MAX_PILOTS], ground::FIELD, dt, 0.0);
+        }
+        assert!(matches!(outcome, BattleOutcome::Success));
         game.next_mission();
         game.start_mission();
         assert_eq!(game.current_mission.level_id, 7);
         assert!(game.ground.is_none());
         assert_eq!(game.solo_pilot().ship.kind, ShipKind::Delta);
-        assert_eq!(game.solo_pilot().ship.rare_metal, rare_metal);
+        assert_eq!(
+            game.solo_pilot().ship.rare_metal,
+            rare_metal + ground::GOLD_PILES as u32 * ground::GOLD_PER_PILE
+        );
         assert_eq!(game.solo_pilot().upgrade_level(UpgradeId::WeaponTuning), 1);
     }
 

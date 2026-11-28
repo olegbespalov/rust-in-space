@@ -1,4 +1,5 @@
 use super::draw_menu_label;
+use crate::components::Ship;
 use crate::resources::Resources;
 use macroquad::prelude::*;
 
@@ -13,6 +14,16 @@ const STATUS_WIDTH: f32 = 202.0;
 const METER_HEIGHT: f32 = 28.0;
 pub const METER_STRIDE: f32 = METER_HEIGHT + 4.0;
 const DETAIL_HEIGHT: f32 = 20.0;
+
+pub fn inventory_label(ship: &Ship, res: &Resources) -> String {
+    format!(
+        "{} {} · {} {}",
+        res.lang.t("rust"),
+        ship.scrap,
+        res.lang.t("gold"),
+        ship.rare_metal
+    )
+}
 
 pub struct Hud {
     origin: Vec2,

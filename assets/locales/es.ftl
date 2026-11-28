@@ -188,6 +188,7 @@ ground_fire = Disparar · Espacio / Clic izq.
 ground_wave = Oleada { $wave } / { $total }
 ground_remaining = Robots restantes · { $remaining }
 ground_next_wave = Siguiente oleada en { $seconds } s
+ground_collect_gold = Recoge el oro · { $seconds } s
 ground_suit = Salud
 ground_spectating = Observando
 ground_rapid_fire = Fuego rápido · { $seconds } s

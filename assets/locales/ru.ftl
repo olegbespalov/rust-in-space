@@ -188,6 +188,7 @@ ground_fire = Огонь · Пробел / ЛКМ
 ground_wave = Волна { $wave } / { $total }
 ground_remaining = Осталось роботов · { $remaining }
 ground_next_wave = Новая волна через { $seconds } с
+ground_collect_gold = Соберите золото · { $seconds } с
 ground_suit = Здоровье
 ground_spectating = Наблюдение
 ground_rapid_fire = Скорострельность · { $seconds } с

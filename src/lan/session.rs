@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const FIELD: Vec2 = vec2(1920.0, 1080.0);
 pub(super) const HOST: usize = 0;
-const VERSION: u16 = 17;
+const VERSION: u16 = 18;
 const MAX_NAME_CHARS: usize = 24;
 pub(super) const STEP: f64 = 1.0 / 60.0;
 pub(super) const VICTORY_DURATION: f64 = 3.0;
@@ -1427,7 +1427,7 @@ mod tests {
     #[test]
     fn ground_mission_runs_over_lan_and_returns_to_space_after_a_guest_leaves() {
         use crate::components::MissionKind;
-        use crate::game::ground::{GroundInput, GroundRobot};
+        use crate::game::ground::{GroundInput, GroundPickupKind, GroundRobot, WAVE_COUNT};
 
         let mut host = create_host();
         let mut guest = connect(&mut host);
@@ -1494,6 +1494,47 @@ mod tests {
                 > 0
         );
 
+        let ground = host.campaign.game.ground.as_mut().unwrap();
+        ground.wave = WAVE_COUNT;
+        ground.remaining = 0;
+        ground.spawn_in = 10.0;
+        ground.robots.clear();
+        wait_for(&mut host, &mut guest, |_, guest| {
+            let state = guest.state.as_ref().unwrap();
+            state.phase == Phase::Playing && state.game.ground.as_ref().unwrap().reward_time > 0.0
+        });
+        let gold = guest
+            .state
+            .as_ref()
+            .unwrap()
+            .game
+            .ground
+            .as_ref()
+            .unwrap()
+            .pickups
+            .iter()
+            .find(|pickup| matches!(pickup.kind, GroundPickupKind::Gold(_)))
+            .copied()
+            .unwrap();
+        let host_gold = host.campaign.game.solo_pilot().ship.rare_metal;
+        let guest_gold = host.campaign.game.pilots[GUEST]
+            .as_ref()
+            .unwrap()
+            .ship
+            .rare_metal;
+        host.campaign.game.ground.as_mut().unwrap().pilots[GUEST]
+            .as_mut()
+            .unwrap()
+            .pos = gold.pos;
+        wait_for(&mut host, &mut guest, |_, guest| {
+            let game = &guest.state.as_ref().unwrap().game;
+            game.pilots[GUEST].as_ref().unwrap().ship.rare_metal == guest_gold + 3
+                && game.solo_pilot().ship.rare_metal == host_gold
+                && !game.ground.as_ref().unwrap().pickups.iter().any(|pickup| {
+                    matches!(pickup.kind, GroundPickupKind::Gold(_)) && pickup.pos == gold.pos
+                })
+        });
+
         host.campaign.game.ground.as_mut().unwrap().pilots[GUEST]
             .as_mut()
             .unwrap()
@@ -1512,19 +1553,37 @@ mod tests {
         }
         let ground = host.campaign.game.ground.as_mut().unwrap();
         assert!(ground.pilots[GUEST].is_none());
-        ground.wave = 3;
-        ground.remaining = 0;
-        ground.spawn_in = 10.0;
-        ground.robots.clear();
+        let gold_positions: Vec<_> = ground
+            .pickups
+            .iter()
+            .filter_map(|pickup| {
+                matches!(pickup.kind, GroundPickupKind::Gold(_)).then_some(pickup.pos)
+            })
+            .collect();
+        assert_eq!(gold_positions.len(), 5);
         let now = Instant::now();
-        host.update(STEP as f32, PilotInput::default(), now);
+        for pos in gold_positions {
+            host.campaign.game.ground.as_mut().unwrap().pilots[HOST]
+                .as_mut()
+                .unwrap()
+                .pos = pos;
+            host.update(STEP as f32, PilotInput::default(), now);
+        }
         assert_eq!(host.campaign.phase, Phase::Success);
+        assert_eq!(
+            host.campaign.game.solo_pilot().ship.rare_metal,
+            host_gold + 15
+        );
         host.update(VICTORY_DURATION as f32, PilotInput::default(), now);
         assert_eq!(host.campaign.phase, Phase::UpgradeBay);
         host_command(&mut host, Action::Advance);
         assert_eq!(host.campaign.game.current_mission.level_id, 7);
         assert_eq!(host.campaign.game.current_mission.kind, MissionKind::Space);
         assert!(host.campaign.game.ground.is_none());
+        assert_eq!(
+            host.campaign.game.solo_pilot().ship.rare_metal,
+            host_gold + 15
+        );
     }
 
     #[test]

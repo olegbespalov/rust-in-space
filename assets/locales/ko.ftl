@@ -188,6 +188,7 @@ ground_fire = 사격 · 스페이스 / 왼쪽 클릭
 ground_wave = 웨이브 { $wave } / { $total }
 ground_remaining = 남은 로봇 · { $remaining }
 ground_next_wave = 다음 웨이브까지 { $seconds }초
+ground_collect_gold = 금을 모으세요 · { $seconds }초
 ground_suit = 체력
 ground_spectating = 관전 중
 ground_rapid_fire = 빠른 사격 · { $seconds }초

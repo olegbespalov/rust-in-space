@@ -11,7 +11,7 @@ use crate::game::constants::{
 use crate::game::{upgrade_definition, Game, Pilot, UpgradeSelection, MAX_PILOTS, UPGRADABLE_IDS};
 use crate::model_sprite::ModelSprite;
 use crate::resources::Resources;
-use hud::{Hud, DETAIL, METER_STRIDE};
+use hud::{inventory_label, Hud, DETAIL, METER_STRIDE};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 use std::borrow::Cow;
@@ -584,7 +584,7 @@ impl<'a> LanView<'a> {
 
 pub fn render_game(game: &Game, resources: &Resources) {
     if let Some(ground) = &game.ground {
-        crate::ground_view::render(ground, ground, game.score, 0, None, None, resources);
+        crate::ground_view::render(ground, game, 0, None, None, resources);
         return;
     }
     render_battle_world(game, None, resources);
@@ -739,13 +739,7 @@ pub fn render_battle_hud(game: &Game, lan: Option<LanView<'_>>, resources: &Reso
         resources,
     );
     let score = format!("{} {}", lang.t("score"), game.score);
-    let inventory = format!(
-        "{} {} · {} {}",
-        lang.t("rust"),
-        ship.scrap,
-        lang.t("gold"),
-        ship.rare_metal
-    );
+    let inventory = inventory_label(ship, resources);
     let mut next_row = hud.status(
         METER_STRIDE,
         &[(&score, WHITE), (&inventory, DETAIL)],

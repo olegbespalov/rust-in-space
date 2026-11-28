@@ -18,7 +18,7 @@ In solo play, the first defeat offers one quick retry. Press R or select **New R
 
 ## Ground combat
 
-In mission six, **Rust Mine**, leave the ship and hold a mining outpost against three waves of maintenance robots. Move with WASD or the arrow keys, aim with the mouse, and hold Space or the left mouse button to fire. A [health pack and rapid-fire boost](loot.md#ground-pickups) appear between waves.
+In mission six, **Rust Mine**, leave the ship and hold a mining outpost against three waves of maintenance robots. Move with WASD or the arrow keys, aim with the mouse, and hold Space or the left mouse button to fire. Walk over [pickups](loot.md#ground-pickups) dropped by robots or supplied between waves. After the final wave, collect the gold before the timer expires.
 
 Crates, compressors, and barriers are rearranged on each deployment. They block both pilots and robots and stop shots from either side. From the second wave, some robots flash before firing pink projectiles. Use cover to break their line of fire.
 

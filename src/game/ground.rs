@@ -4,8 +4,9 @@ use super::{physics::circle_contact_time, BattleOutcome, PilotInput, MAX_PILOTS}
 use crate::audio::AudioCue;
 use crate::components::Difficulty;
 pub use cover::{CoverKind, GroundCover};
-use macroquad::prelude::*;
+use macroquad::{prelude::*, rand::RandGenerator};
 use serde::{Deserialize, Serialize};
+use std::{collections::hash_map::RandomState, f32::consts::TAU, hash::BuildHasher};
 
 pub const FIELD: Vec2 = vec2(1920.0, 1080.0);
 pub const WAVE_COUNT: u32 = 3;
@@ -33,8 +34,12 @@ const CONTACT_DAMAGE: f32 = 18.0;
 const SPAWN_INTERVAL: f32 = 0.63;
 const WAVE_BREAK: f32 = 4.0;
 const PICKUP_RADIUS: f32 = 37.0;
-const HEAL_AMOUNT: f32 = 35.0;
 const RAPID_FIRE_DURATION: f32 = 9.0;
+const HEALTH_STATION: Vec2 = vec2(FIELD.x / 2.0 - 175.0, FIELD.y / 2.0 + 85.0);
+const RAPID_FIRE_STATION: Vec2 = vec2(FIELD.x / 2.0 + 175.0, FIELD.y / 2.0 - 85.0);
+pub(super) const GOLD_PILES: usize = 6;
+pub(super) const GOLD_PER_PILE: u32 = 3;
+const REWARD_DURATION: f32 = 15.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct GroundInput {
@@ -144,19 +149,17 @@ pub struct GroundShot {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-pub enum GroundPickup {
-    Health,
+pub enum GroundPickupKind {
+    Health(f32),
     RapidFire,
+    Scrap(u32),
+    Gold(u32),
 }
 
-impl GroundPickup {
-    pub fn position(self) -> Vec2 {
-        let offset = match self {
-            Self::Health => vec2(-175.0, 85.0),
-            Self::RapidFire => vec2(175.0, -85.0),
-        };
-        FIELD / 2.0 + offset
-    }
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct GroundPickup {
+    pub pos: Vec2,
+    pub kind: GroundPickupKind,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -180,19 +183,26 @@ pub struct GroundBattle {
     pub elapsed: f32,
     pub next_gate: usize,
     pub spawn_in: f32,
+    pub reward_time: f32,
     #[serde(skip)]
     left_to_spawn: u32,
     #[serde(skip)]
     initial_pilot_count: usize,
+    #[serde(skip, default = "RandGenerator::new")]
+    random: RandGenerator,
 }
 
 pub(super) struct GroundTick {
     pub outcome: BattleOutcome,
     pub damage: [u32; MAX_PILOTS],
+    pub scrap: [u32; MAX_PILOTS],
+    pub gold: [u32; MAX_PILOTS],
 }
 
 impl GroundBattle {
     pub fn new(slots: [bool; MAX_PILOTS]) -> Self {
+        let random = RandGenerator::new();
+        random.srand(RandomState::new().hash_one(()));
         let initial_pilot_count = slots.iter().filter(|&&present| present).count();
         let offsets = [
             vec2(-52.0, -48.0),
@@ -216,15 +226,17 @@ impl GroundBattle {
             shots: Vec::new(),
             impacts: Vec::new(),
             pickups: Vec::new(),
-            cover: cover::generate_cover(),
+            cover: cover::generate_cover(&random),
             wave: 1,
             waves_cleared: 0,
             remaining: 0,
             elapsed: 0.0,
             next_gate: 0,
             spawn_in: 1.6,
+            reward_time: 0.0,
             left_to_spawn: 0,
             initial_pilot_count,
+            random,
         };
         battle.queue_wave();
         battle
@@ -255,19 +267,23 @@ impl GroundBattle {
         dt: f32,
         cues: &mut Vec<AudioCue>,
     ) -> GroundTick {
-        let mut damage = [0; MAX_PILOTS];
+        let mut tick = GroundTick {
+            outcome: BattleOutcome::Playing,
+            damage: [0; MAX_PILOTS],
+            scrap: [0; MAX_PILOTS],
+            gold: [0; MAX_PILOTS],
+        };
         // Use small steps for hit tests on slow frames in solo play.
         let mut remaining_time = dt.clamp(0.0, 0.25);
-        let mut outcome = BattleOutcome::Playing;
         while remaining_time > f32::EPSILON {
             let step = remaining_time.min(MAX_STEP);
             remaining_time -= step;
-            outcome = self.tick(inputs, difficulty, step, &mut damage, cues);
-            if !matches!(outcome, BattleOutcome::Playing) {
+            tick.outcome = self.tick(inputs, difficulty, step, &mut tick, cues);
+            if !matches!(tick.outcome, BattleOutcome::Playing) {
                 break;
             }
         }
-        GroundTick { outcome, damage }
+        tick
     }
 
     fn tick(
@@ -275,71 +291,124 @@ impl GroundBattle {
         inputs: [PilotInput; MAX_PILOTS],
         difficulty: Difficulty,
         dt: f32,
-        damage: &mut [u32; MAX_PILOTS],
+        tick: &mut GroundTick,
         cues: &mut Vec<AudioCue>,
     ) -> BattleOutcome {
+        let collecting_reward = self.waves_cleared == WAVE_COUNT;
         self.elapsed += dt;
         self.impacts.retain_mut(|impact| {
             impact.ttl -= dt;
             impact.ttl > 0.0
         });
         self.update_pilots(inputs, dt, cues);
-        self.spawn_robots(dt, difficulty);
-        self.update_shots(dt, difficulty, damage, cues);
-        self.update_robots(dt, difficulty, cues);
+        if !collecting_reward {
+            self.spawn_robots(dt, difficulty);
+            self.update_shots(dt, difficulty, &mut tick.damage, cues);
+            self.update_robots(dt, difficulty, cues);
+        }
 
         if !self.has_survivors() {
             return BattleOutcome::Defeat;
         }
+        self.collect_pickups(tick, cues);
+        if collecting_reward {
+            self.reward_time = (self.reward_time - dt).max(0.0);
+            if self.reward_time == 0.0
+                || !self
+                    .pickups
+                    .iter()
+                    .any(|pickup| matches!(pickup.kind, GroundPickupKind::Gold(_)))
+            {
+                self.reward_time = 0.0;
+                self.pickups.clear();
+                return BattleOutcome::Success;
+            }
+            return BattleOutcome::Playing;
+        }
         if self.remaining > 0 {
-            let can_collect = |pilot: &GroundPilot, pickup: GroundPickup| {
-                pilot.is_alive()
-                    && (!matches!(pickup, GroundPickup::Health) || pilot.health < MAX_HEALTH)
-                    && pilot.pos.distance_squared(pickup.position()) <= PICKUP_RADIUS.powi(2)
-            };
-            self.pickups.retain(|&pickup| {
-                let Some(pilot) = self
-                    .pilots
-                    .iter_mut()
-                    .flatten()
-                    .filter(|pilot| can_collect(pilot, pickup))
-                    .min_by(|first, second| {
-                        first
-                            .pos
-                            .distance_squared(pickup.position())
-                            .total_cmp(&second.pos.distance_squared(pickup.position()))
-                    })
-                else {
-                    return true;
-                };
-                match pickup {
-                    GroundPickup::Health => {
-                        pilot.health = (pilot.health + HEAL_AMOUNT).min(MAX_HEALTH);
-                        cues.push(AudioCue::PickupHealth);
-                    }
-                    GroundPickup::RapidFire => {
-                        pilot.rapid_fire = RAPID_FIRE_DURATION;
-                        cues.push(AudioCue::ShieldOn);
-                    }
-                }
-                false
-            });
             return BattleOutcome::Playing;
         }
 
         self.waves_cleared = self.wave;
-        if self.wave >= WAVE_COUNT {
-            return BattleOutcome::Success;
-        }
-        self.pickups.push(if self.wave == 1 {
-            GroundPickup::Health
+        if self.wave == WAVE_COUNT {
+            self.scatter_gold();
+            self.shots.clear();
+            self.reward_time = REWARD_DURATION;
         } else {
-            GroundPickup::RapidFire
-        });
-        self.wave += 1;
-        self.spawn_in = WAVE_BREAK;
-        self.queue_wave();
+            self.pickups.push(if self.wave == 1 {
+                GroundPickup {
+                    pos: HEALTH_STATION,
+                    kind: GroundPickupKind::Health(35.0),
+                }
+            } else {
+                GroundPickup {
+                    pos: RAPID_FIRE_STATION,
+                    kind: GroundPickupKind::RapidFire,
+                }
+            });
+            self.wave += 1;
+            self.spawn_in = WAVE_BREAK;
+            self.queue_wave();
+        }
         BattleOutcome::Playing
+    }
+
+    fn scatter_gold(&mut self) {
+        let center = FIELD / 2.0;
+        let phase = self.random.gen_range(0.0, TAU);
+        for pile in 0..GOLD_PILES {
+            let angle =
+                phase + TAU * pile as f32 / GOLD_PILES as f32 + self.random.gen_range(-0.15, 0.15);
+            let offset = Vec2::from_angle(angle) * self.random.gen_range(160.0, 320.0);
+            self.pickups.push(GroundPickup {
+                pos: cover::move_actor(&self.cover, center, offset),
+                kind: GroundPickupKind::Gold(GOLD_PER_PILE),
+            });
+        }
+    }
+
+    fn collect_pickups(&mut self, tick: &mut GroundTick, cues: &mut Vec<AudioCue>) {
+        self.pickups.retain(|pickup| {
+            let Some((slot, pilot, _)) = self
+                .pilots
+                .iter_mut()
+                .enumerate()
+                .filter_map(|(slot, pilot)| {
+                    let pilot = pilot.as_mut()?;
+                    let offset = pickup.pos - pilot.pos;
+                    let distance = offset.length_squared();
+                    (pilot.is_alive()
+                        && (!matches!(pickup.kind, GroundPickupKind::Health(_))
+                            || pilot.health < MAX_HEALTH)
+                        && distance <= PICKUP_RADIUS.powi(2)
+                        && cover::first_hit(&self.cover, pilot.pos, offset, 0.0).is_none())
+                    .then_some((slot, pilot, distance))
+                })
+                .min_by(|(_, _, first), (_, _, second)| first.total_cmp(second))
+            else {
+                return true;
+            };
+            let cue = match pickup.kind {
+                GroundPickupKind::Health(amount) => {
+                    pilot.health = (pilot.health + amount).min(MAX_HEALTH);
+                    AudioCue::PickupHealth
+                }
+                GroundPickupKind::RapidFire => {
+                    pilot.rapid_fire = RAPID_FIRE_DURATION;
+                    AudioCue::ShieldOn
+                }
+                GroundPickupKind::Scrap(amount) => {
+                    tick.scrap[slot] += amount;
+                    AudioCue::PickupScrap
+                }
+                GroundPickupKind::Gold(amount) => {
+                    tick.gold[slot] += amount;
+                    AudioCue::PickupScrap
+                }
+            };
+            cues.push(cue);
+            false
+        });
     }
 
     fn update_pilots(
@@ -356,7 +425,7 @@ impl GroundBattle {
             pilot.shot_timer = (pilot.shot_timer - dt).max(0.0);
             pilot.rapid_fire = (pilot.rapid_fire - dt).max(0.0);
             pilot.hurt_timer = (pilot.hurt_timer - dt).max(0.0);
-            if input.fire && pilot.shot_timer == 0.0 {
+            if input.fire && pilot.shot_timer == 0.0 && self.waves_cleared < WAVE_COUNT {
                 let direction = Vec2::from_angle(pilot.facing);
                 pilot.shot_timer = if pilot.rapid_fire > 0.0 { 0.10 } else { 0.21 };
                 self.shots.push(GroundShot {
@@ -446,6 +515,7 @@ impl GroundBattle {
                         };
                         self.robots.swap_remove(index);
                         self.remaining -= 1;
+                        self.pickups.extend(robot_drop(impact.pos, &self.random));
                         cues.push(AudioCue::ExplosionSmall);
                     }
                 } else if let Some(pilot) = &mut self.pilots[index] {
@@ -539,6 +609,16 @@ impl GroundBattle {
             }
         }
     }
+}
+
+fn robot_drop(pos: Vec2, random: &RandGenerator) -> Option<GroundPickup> {
+    let kind = match random.gen_range(0, 12) {
+        0 => GroundPickupKind::Scrap(5),
+        1 => GroundPickupKind::Health(15.0),
+        2 => GroundPickupKind::RapidFire,
+        _ => return None,
+    };
+    Some(GroundPickup { pos, kind })
 }
 
 fn actor_hit(
@@ -690,19 +770,82 @@ mod tests {
             MAX_STEP,
             &mut cues,
         );
-        assert!(matches!(tick.outcome, BattleOutcome::Success));
+        assert!(matches!(tick.outcome, BattleOutcome::Playing));
         assert_eq!(battle.waves_cleared, WAVE_COUNT);
+        assert_eq!(battle.reward_time, REWARD_DURATION);
+        let gold: Vec<_> = battle
+            .pickups
+            .iter()
+            .filter(|pickup| matches!(pickup.kind, GroundPickupKind::Gold(GOLD_PER_PILE)))
+            .collect();
+        assert_eq!(gold.len(), GOLD_PILES);
+        assert!(gold.iter().all(|pickup| {
+            pickup.pos.clamp(ARENA_INSET, FIELD - ARENA_INSET) == pickup.pos
+                && cover::first_hit(&battle.cover, pickup.pos, Vec2::ZERO, ACTOR_RADIUS).is_none()
+        }));
+
+        battle.reward_time = MAX_STEP;
+        let tick = battle.step(
+            [PilotInput::default(); MAX_PILOTS],
+            Difficulty::Nebula,
+            MAX_STEP,
+            &mut cues,
+        );
+        assert!(matches!(tick.outcome, BattleOutcome::Success));
+        assert_eq!(tick.gold, [0; MAX_PILOTS]);
+        assert!(battle.pickups.is_empty());
+    }
+
+    #[test]
+    fn a_robot_drop_goes_to_the_pilot_who_collects_it() {
+        let mut battle = GroundBattle::new([true; MAX_PILOTS]);
+        battle.cover.clear();
+        battle.random.srand(4); // The first roll produces scrap.
+        let robot_pos = FIELD / 2.0 + vec2(120.0, 0.0);
+        let mut robot = GroundRobot::new(robot_pos, 0.0, false);
+        robot.health = CARBINE_DAMAGE;
+        battle.robots.push(robot);
+        battle.shots.push(GroundShot {
+            pos: robot_pos - vec2(ACTOR_RADIUS + 5.0, 0.0),
+            velocity: vec2(SHOT_SPEED, 0.0),
+            owner: Some(0),
+        });
+
+        let idle = [PilotInput::default(); MAX_PILOTS];
+        let mut cues = Vec::new();
+        let kill = battle.step(idle, Difficulty::Supernova, MAX_STEP, &mut cues);
+        assert_eq!(kill.damage, [CARBINE_DAMAGE, 0, 0, 0]);
+        assert_eq!(kill.scrap, [0; MAX_PILOTS]);
+        assert_eq!(battle.pickups.len(), 1);
+        assert_eq!(battle.pickups[0].pos, robot_pos);
+        assert!(matches!(battle.pickups[0].kind, GroundPickupKind::Scrap(5)));
+
+        let collector = battle.pilots[1].as_mut().unwrap();
+        collector.pos = robot_pos - vec2(39.0, 0.0);
+        let mut inputs = idle;
+        inputs[1].ground.movement = [1, 0];
+        let collected = battle.step(inputs, Difficulty::Supernova, MAX_STEP, &mut cues);
+        assert_eq!(collected.scrap, [0, 5, 0, 0]);
+        assert!(battle.pickups.is_empty());
+        let next = battle.step(idle, Difficulty::Supernova, MAX_STEP, &mut cues);
+        assert_eq!(next.scrap, [0; MAX_PILOTS]);
     }
 
     #[test]
     fn ground_pickups_and_contact_apply_only_to_eligible_pilots() {
         let mut battle = GroundBattle::new([true, true, false, false]);
         let mut cues = Vec::new();
-        let health = GroundPickup::Health;
-        let rapid = GroundPickup::RapidFire;
-        battle.pilots[0].as_mut().unwrap().pos = health.position();
+        let health = GroundPickup {
+            pos: HEALTH_STATION,
+            kind: GroundPickupKind::Health(35.0),
+        };
+        let rapid = GroundPickup {
+            pos: RAPID_FIRE_STATION,
+            kind: GroundPickupKind::RapidFire,
+        };
+        battle.pilots[0].as_mut().unwrap().pos = health.pos;
         let injured = battle.pilots[1].as_mut().unwrap();
-        injured.pos = health.position() + vec2(9.0, 0.0);
+        injured.pos = health.pos + vec2(9.0, 0.0);
         injured.health = 57.0;
         battle.pickups.push(health);
         let idle = [PilotInput::default(); MAX_PILOTS];
@@ -711,11 +854,9 @@ mod tests {
         assert_eq!(battle.pilots[1].unwrap().health, 92.0);
         assert!(battle.pickups.is_empty());
 
-        battle.pilots[1].as_mut().unwrap().pos = rapid.position();
+        battle.pilots[1].as_mut().unwrap().pos = rapid.pos;
         battle.pickups.push(rapid);
-        battle
-            .robots
-            .push(GroundRobot::new(rapid.position(), 0.0, false));
+        battle.robots.push(GroundRobot::new(rapid.pos, 0.0, false));
         battle.step(idle, Difficulty::Supernova, MAX_STEP, &mut cues);
         assert_eq!(battle.pilots[1].unwrap().rapid_fire, RAPID_FIRE_DURATION);
         assert_eq!(battle.pilots[0].unwrap().rapid_fire, 0.0);
