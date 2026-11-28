@@ -8,12 +8,14 @@ mod platform;
 use serde::Deserialize;
 use std::{
     env, fs, io,
+    io::Write,
     os::unix::fs::MetadataExt,
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const REPOSITORY: &str = "https://github.com/olegbespalov/rust-in-space";
@@ -55,16 +57,40 @@ impl Release {
 
     fn install(&self) -> io::Result<()> {
         let target = self.installation.as_ref().ok_or_else(invalid_update)?;
-        let guard = fs::File::open(&target.identity_path)?;
-        guard.try_lock().map_err(io::Error::other)?;
-        target.verify_identity(&guard.metadata()?)?;
+        let guard = at_step(
+            "open installed executable",
+            fs::File::open(&target.identity_path),
+        )?;
+        at_step(
+            "lock installed executable",
+            guard.try_lock().map_err(io::Error::other),
+        )?;
+        at_step(
+            "identify installed executable",
+            guard
+                .metadata()
+                .and_then(|metadata| target.verify_identity(&metadata)),
+        )?;
         let parent = target.path.parent().ok_or_else(invalid_update)?;
-        let staging = Staging::new(parent)?;
+        let staging = at_step(
+            "create staging directory beside the app",
+            Staging::new(parent),
+        )?;
         let payload = staging.0.join("download");
         self.package.download(&self.tag, &payload)?;
-        let replacement = platform::prepare(self, &payload, &staging.0)?;
-        target.verify_identity(&fs::metadata(&target.identity_path)?)?;
-        platform::replace(&replacement, &target.path)
+        let replacement = at_step(
+            "prepare replacement",
+            platform::prepare(self, &payload, &staging.0),
+        )?;
+        at_step(
+            "recheck installed executable",
+            fs::metadata(&target.identity_path)
+                .and_then(|metadata| target.verify_identity(&metadata)),
+        )?;
+        at_step(
+            "replace installed app",
+            platform::replace(&replacement, &target.path),
+        )
     }
 }
 
@@ -85,17 +111,26 @@ impl Asset {
             return Err(invalid_update());
         }
         let url = format!("{REPOSITORY}/releases/download/{tag}/{}", self.name);
-        checked(
-            curl(self.size, 300)
-                .arg("--output")
-                .arg(destination)
-                .arg(url),
+        at_step(
+            &format!("download {}", self.name),
+            checked(
+                curl(self.size, 300)
+                    .arg("--output")
+                    .arg(destination)
+                    .arg(url),
+            ),
         )?;
-        self.verify(destination)?;
-        fs::OpenOptions::new()
-            .write(true)
-            .open(destination)?
-            .sync_all()
+        at_step(
+            &format!("verify size and SHA-256 of {}", self.name),
+            self.verify(destination),
+        )?;
+        at_step(
+            "sync downloaded file",
+            fs::OpenOptions::new()
+                .write(true)
+                .open(destination)
+                .and_then(|file| file.sync_all()),
+        )
     }
 
     fn verify(&self, path: &Path) -> io::Result<()> {
@@ -141,10 +176,7 @@ impl Update {
         match self {
             Self::Checking(receive) => match receive.try_recv() {
                 Ok(Ok(Some(release))) => *self = Self::Available(release),
-                Ok(Err(error)) => {
-                    eprintln!("Update check failed: {error}");
-                    *self = Self::checked(true);
-                }
+                Ok(Err(_)) => *self = Self::checked(true),
                 Ok(Ok(None)) => *self = Self::checked(false),
                 Err(TryRecvError::Disconnected) => *self = Self::checked(true),
                 Err(TryRecvError::Empty) => {}
@@ -152,10 +184,7 @@ impl Update {
             Self::Checked { retry_at, .. } if Instant::now() >= *retry_at => *self = Self::Ready,
             Self::Installing(receive) => match receive.try_recv() {
                 Ok((_, Ok(()))) => *self = Self::Installed,
-                Ok((release, Err(error))) => {
-                    eprintln!("Update installation failed: {error}");
-                    *self = Self::Failed(release);
-                }
+                Ok((release, Err(_))) => *self = Self::Failed(release),
                 Err(TryRecvError::Disconnected) => *self = Self::Hidden,
                 Err(TryRecvError::Empty) => {}
             },
@@ -179,14 +208,38 @@ impl Update {
             Self::Ready => {
                 let (send, receive) = mpsc::channel();
                 thread::spawn(move || {
-                    let _ = send.send(check_for_update(platform::installation()));
+                    log_update(&format!(
+                        "Checking for updates on {}/{}",
+                        env::consts::OS,
+                        env::consts::ARCH
+                    ));
+                    let result = check_for_update(platform::installation());
+                    match &result {
+                        Ok(Some(release)) => log_update(&format!(
+                            "Found {} (package {}, in-game installation available: {})",
+                            release.tag,
+                            release.package.name,
+                            release.can_install()
+                        )),
+                        Ok(None) => log_update("No compatible newer release"),
+                        Err(error) => log_update(&format!("Update check failed: {error}")),
+                    }
+                    let _ = send.send(result);
                 });
                 Self::Checking(receive)
             }
             Self::Available(release) if release.can_install() => {
                 let (send, receive) = mpsc::channel();
                 thread::spawn(move || {
+                    log_update(&format!("Installing {}", release.tag));
                     let result = release.install();
+                    match &result {
+                        Ok(()) => log_update(&format!("Installed {}", release.tag)),
+                        Err(error) => log_update(&format!(
+                            "Update installation failed for {}: {error}",
+                            release.tag
+                        )),
+                    }
                     let _ = send.send((release, result));
                 });
                 Self::Installing(receive)
@@ -194,7 +247,7 @@ impl Update {
             state @ (Self::Available(_) | Self::Failed(_)) => {
                 if let Self::Available(release) | Self::Failed(release) = &state {
                     if let Err(error) = release.open_page() {
-                        eprintln!("Could not open the release page: {error}");
+                        log_update(&format!("Could not open the release page: {error}"));
                     }
                 }
                 state
@@ -205,13 +258,51 @@ impl Update {
 }
 
 fn check_for_update(installation: Option<Installation>) -> io::Result<Option<Release>> {
-    let output = checked(
-        curl(1024 * 1024, 15)
-            .args(["--header", "Accept: application/vnd.github+json"])
-            .arg(LATEST_RELEASE),
+    let output = at_step(
+        "request latest GitHub release",
+        checked(
+            curl(1024 * 1024, 15)
+                .args(["--header", "Accept: application/vnd.github+json"])
+                .arg(LATEST_RELEASE),
+        ),
     )?;
-    let release = serde_json::from_slice::<GitHubRelease>(&output.stdout)?;
+    let release = at_step(
+        "parse GitHub release metadata",
+        serde_json::from_slice::<GitHubRelease>(&output.stdout).map_err(io::Error::from),
+    )?;
     Ok(select_release(release, crate::VERSION, installation))
+}
+
+fn at_step<T>(step: &str, result: io::Result<T>) -> io::Result<T> {
+    result.map_err(|error| io::Error::new(error.kind(), format!("{step}: {error}")))
+}
+
+fn log_update(message: &str) {
+    eprintln!("{message}");
+    let Some(path) = crate::systems::save_file().map(|save| save.with_file_name("update.log"))
+    else {
+        return;
+    };
+    if let Err(error) = append_update_log(&path, message) {
+        eprintln!("Could not write update log: {error}");
+    }
+}
+
+fn append_update_log(path: &Path, message: &str) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let entry = format!("[{timestamp}] {} {message}\n", crate::VERSION);
+    fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(entry.as_bytes())
 }
 
 fn select_release(
@@ -375,6 +466,27 @@ impl Drop for Staging {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_log_keeps_the_failing_step_across_writes() -> io::Result<()> {
+        let staging = Staging::new(&env::temp_dir())?;
+        let path = staging.0.join("user-data/update.log");
+        append_update_log(&path, "Installing v99.0.0")?;
+        let error = at_step::<()>(
+            "replace installed app",
+            Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        )
+        .unwrap_err();
+        append_update_log(&path, &format!("Update installation failed: {error}"))?;
+
+        let log = fs::read_to_string(path)?;
+        let lines: Vec<_> = log.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].ends_with(&format!("{} Installing v99.0.0", crate::VERSION)));
+        assert!(lines[1].contains("Update installation failed: replace installed app:"));
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        Ok(())
+    }
 
     fn github_release(tag: &str, prerelease: bool, package: &str) -> GitHubRelease {
         GitHubRelease {

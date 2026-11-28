@@ -18,6 +18,9 @@ pub(super) fn installation() -> Option<Installation> {
         .components()
         .any(|part| part.as_os_str() == "AppTranslocation")
     {
+        log_update(
+            "In-game installation unavailable: macOS launched the app from AppTranslocation",
+        );
         return None;
     }
     Installation::new(bundle, executable).ok()
@@ -40,25 +43,34 @@ pub(super) fn prepare(release: &Release, payload: &Path, staging: &Path) -> io::
         .ok_or_else(invalid_update)?
         .download(&release.tag, &signature)?;
     fs::write(&public_key, PUBLIC_KEY.ok_or_else(invalid_update)?)?;
-    checked(
-        Command::new("/usr/bin/openssl")
-            .args(["dgst", "-sha256", "-verify"])
-            .arg(public_key)
-            .arg("-signature")
-            .arg(signature)
-            .arg(payload),
+    at_step(
+        "verify macOS archive signature",
+        checked(
+            Command::new("/usr/bin/openssl")
+                .args(["dgst", "-sha256", "-verify"])
+                .arg(public_key)
+                .arg("-signature")
+                .arg(signature)
+                .arg(payload),
+        ),
     )?;
 
     let extracted = staging.join("extracted");
-    checked(
-        Command::new("/usr/bin/ditto")
-            .args(["-x", "-k"])
-            .arg(payload)
-            .arg(&extracted),
+    at_step(
+        "extract macOS archive",
+        checked(
+            Command::new("/usr/bin/ditto")
+                .args(["-x", "-k"])
+                .arg(payload)
+                .arg(&extracted),
+        ),
     )?;
     let app = extracted.join("Rust in Space.app");
-    if !app.symlink_metadata()?.is_dir() {
-        return Err(invalid_update());
+    if !at_step("find extracted app bundle", app.symlink_metadata())?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Extracted app bundle is not a directory",
+        ));
     }
     let plist = app.join("Contents/Info.plist");
     let expected_version = release
@@ -70,21 +82,30 @@ pub(super) fn prepare(release: &Release, payload: &Path, staging: &Path) -> io::
     if plist_field(&plist, "CFBundleIdentifier")? != BUNDLE_ID
         || plist_field(&plist, "CFBundleShortVersionString")? != expected_version
     {
-        return Err(invalid_update());
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Extracted app bundle identifier or version did not match",
+        ));
     }
-    checked(
-        Command::new("/usr/bin/codesign")
-            .args(["--verify", "--strict"])
-            .arg(&app),
+    at_step(
+        "verify macOS app code signature",
+        checked(
+            Command::new("/usr/bin/codesign")
+                .args(["--verify", "--strict"])
+                .arg(&app),
+        ),
     )?;
     Ok(app)
 }
 
 fn plist_field(plist: &Path, field: &str) -> io::Result<String> {
-    let output = checked(
-        Command::new("/usr/bin/plutil")
-            .args(["-extract", field, "raw", "-o", "-"])
-            .arg(plist),
+    let output = at_step(
+        &format!("read {field} from Info.plist"),
+        checked(
+            Command::new("/usr/bin/plutil")
+                .args(["-extract", field, "raw", "-o", "-"])
+                .arg(plist),
+        ),
     )?;
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }

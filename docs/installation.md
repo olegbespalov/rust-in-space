@@ -16,6 +16,8 @@ In the main menu of a GitHub release build, click **Check for updates** next to 
 
 After an in-game installation, close and reopen the game to start the new version.
 
+If an update fails, the local `update.log` records the game version, update attempt, and failing step. On macOS it is in `~/Library/Application Support/Rust in Space/`. In Finder, use **Go → Go to Folder** to open that directory. On Linux the log is beside [the save file](save-data.md).
+
 ## Prerequisites
 
 - [Rust](https://www.rust-lang.org/tools/install) (latest stable version)
