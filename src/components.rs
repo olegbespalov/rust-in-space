@@ -669,6 +669,8 @@ pub struct SaveData {
     pub language: Option<Language>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_lan_address: Option<std::net::Ipv4Addr>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]

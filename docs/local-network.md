@@ -11,6 +11,8 @@ Rust in Space supports campaigns for up to four pilots over an IPv4 local networ
 
 The game uses TCP port `41616` for the session and UDP port `41616` for lobby discovery. Allow the game through the host computer's firewall on private networks. Discovery relies on broadcast, which some routers and guest Wi-Fi networks block; direct IPv4 entry can work when discovery is blocked, provided the computers can reach each other.
 
+After you join a lobby, the game remembers its IPv4 address and fills it in the next time you open Local Network, including after a restart.
+
 ## How a co-op campaign works
 
 - The host selects the campaign difficulty and advances missions.

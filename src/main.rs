@@ -148,8 +148,19 @@ async fn main() {
                 }
             }
             GameState::Lan(ref mut mode) => {
-                if lan::frame(mode, frame_dt, player_name, &resources, &mut audio) {
+                let previous_address = saved.last_lan_address;
+                if lan::frame(
+                    mode,
+                    frame_dt,
+                    player_name,
+                    &resources,
+                    &mut audio,
+                    &mut saved.last_lan_address,
+                ) {
                     state = GameState::Menu;
+                }
+                if saved.last_lan_address != previous_address {
+                    save_timer = Some(0.0);
                 }
             }
             GameState::Menu => {
@@ -215,7 +226,10 @@ async fn main() {
                     MenuItem::Lan => {
                         if enter || activate {
                             audio.play_sfx(&resources.audio, audio::AudioCue::UiConfirm);
-                            state = GameState::Lan(Box::new(lan::LanMode::new(game.difficulty)));
+                            state = GameState::Lan(Box::new(lan::LanMode::new(
+                                game.difficulty,
+                                saved.last_lan_address,
+                            )));
                         }
                     }
                     MenuItem::EnemyCodex => {

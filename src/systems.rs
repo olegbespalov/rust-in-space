@@ -292,18 +292,21 @@ mod tests {
         assert_eq!(data.high_score, 450);
         assert_eq!(data.language, None);
         assert_eq!(data.player_name, None);
+        assert_eq!(data.last_lan_address, None);
         assert!(data.audio.audio_muted);
         assert!(!fs::read_to_string(&save_path).unwrap().contains("language"));
 
         data.high_score = 600;
         data.language = Some(Language::German);
         data.player_name = Some("Командир Alpha".to_owned());
+        data.last_lan_address = Some(std::net::Ipv4Addr::new(192, 0, 2, 10));
         write_save(&save_path, &data).unwrap();
 
         let restored = load_or_migrate(&save_path, &legacy_path);
         assert_eq!(restored.high_score, 600);
         assert_eq!(restored.language, Some(Language::German));
         assert_eq!(restored.player_name.as_deref(), Some("Командир Alpha"));
+        assert_eq!(restored.last_lan_address, data.last_lan_address);
         assert_eq!(restored.audio.master_volume, 0.5);
         assert!(restored.audio.audio_muted);
         assert_eq!(fs::read_to_string(&legacy_path).unwrap(), legacy);

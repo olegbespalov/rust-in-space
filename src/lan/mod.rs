@@ -10,7 +10,7 @@ use crate::resources::Resources;
 use macroquad::prelude::*;
 use net::Discovery;
 use session::{Guest, Host, Status, HOST};
-use std::net::SocketAddrV4;
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Instant;
 use ui::{BrowserAction, SessionUi};
 
@@ -37,7 +37,10 @@ impl Browser {
 enum Screen {
     Browser(Browser),
     Host(Box<Host>),
-    Guest(Box<Guest>),
+    Guest {
+        guest: Box<Guest>,
+        address: Ipv4Addr,
+    },
 }
 
 pub struct LanMode {
@@ -48,12 +51,13 @@ pub struct LanMode {
 }
 
 impl LanMode {
-    pub fn new(difficulty: Difficulty) -> Self {
+    pub fn new(difficulty: Difficulty, last_address: Option<Ipv4Addr>) -> Self {
+        let last_address = last_address.map(|ip| ip.to_string()).unwrap_or_default();
         Self {
-            screen: Screen::Browser(Browser::new(Instant::now(), None, String::new())),
+            screen: Screen::Browser(Browser::new(Instant::now(), None, last_address.clone())),
             ui: SessionUi::default(),
             difficulty,
-            last_address: String::new(),
+            last_address,
         }
     }
 
@@ -64,7 +68,10 @@ impl LanMode {
 
     fn join(&mut self, address: SocketAddrV4, name: &str, now: Instant) -> Result<(), Status> {
         self.last_address = address.ip().to_string();
-        self.screen = Screen::Guest(Box::new(Guest::new(address, name, now)?));
+        self.screen = Screen::Guest {
+            guest: Box::new(Guest::new(address, name, now)?),
+            address: *address.ip(),
+        };
         Ok(())
     }
 }
@@ -75,6 +82,7 @@ pub fn frame(
     player_name: &str,
     res: &Resources,
     audio: &mut AudioState,
+    last_lan_address: &mut Option<Ipv4Addr>,
 ) -> bool {
     let now = Instant::now();
     let mut leave = None;
@@ -117,13 +125,14 @@ pub fn frame(
                 mode.difficulty = host.snapshot().game.difficulty;
             }
         }
-        Screen::Guest(guest) => match guest.poll(now) {
+        Screen::Guest { guest, address } => match guest.poll(now) {
             Err(status) => leave = Some(status),
             Ok(cues) => {
                 for cue in cues {
                     audio.play_sfx(&res.audio, cue);
                 }
                 if let (Some(state), Some(slot)) = (&guest.state, guest.slot) {
+                    *last_lan_address = Some(*address);
                     let world = guest.playback.world(state, dt);
                     let controls = mode.ui.session(
                         &state.view(),
