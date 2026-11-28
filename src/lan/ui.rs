@@ -1,6 +1,6 @@
 use super::net;
 use super::prediction::Prediction;
-use super::session::{Action, Host, Phase, SnapshotView, Status, HOST};
+use super::session::{Action, Host, Phase, SnapshotView, Status, HOST, VICTORY_DURATION};
 use super::Browser;
 use crate::audio::{AudioState, MusicTrack};
 use crate::components::Ship;
@@ -11,7 +11,6 @@ use macroquad::prelude::*;
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 const HOSTS_VISIBLE: usize = 4;
-const VICTORY_DURATION: f64 = 2.4;
 
 fn view_size(bounds: Vec2) -> Vec2 {
     vec2(screen_width().max(1.0), screen_height().max(1.0)).min(bounds)
@@ -290,39 +289,17 @@ impl SessionUi {
                 self.battle(state, world, slot, local_ship.as_ref(), res);
             }
             Phase::Success => {
-                let progress = ((get_time() - self.phase_started_at) / VICTORY_DURATION)
-                    .clamp(0.0, 1.0) as f32;
                 if let Some(mvp) = &state.mvp {
+                    let elapsed = (get_time() - self.phase_started_at) as f32;
                     render_lan_victory(
                         &state.game.current_mission,
                         mvp.ship,
                         &mvp.name,
                         mvp.points,
-                        progress,
+                        elapsed,
+                        VICTORY_DURATION as f32,
                         res,
                     );
-                }
-                if progress >= 1.0 {
-                    let height = screen_height();
-                    let button_height = MENU_BUTTON_HEIGHT.min(height * 0.075);
-                    if host.is_none() {
-                        draw_menu_label(
-                            &res.lang.t("lan_wait_workshop"),
-                            Rect::new(0.0, height * 0.85, screen_width(), height * 0.08),
-                            14,
-                            SKYBLUE,
-                            res,
-                        );
-                    } else if !self.menu
-                        && (centered_menu_button_with_height(
-                            &res.lang.t("next_mission"),
-                            height * 0.39,
-                            button_height,
-                            res,
-                        ) || enter)
-                    {
-                        controls.action = Some(Action::Advance);
-                    }
                 }
             }
             Phase::UpgradeBay => {

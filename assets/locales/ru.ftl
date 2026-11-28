@@ -141,7 +141,6 @@ lan_start = Начать кампанию [Enter]
 lan_ready = Готов [Enter]
 lan_not_ready = Отменить готовность
 lan_wait_launch = Хост запускает миссию...
-lan_wait_workshop = Ожидание входа хоста в мастерскую...
 lan_mvp = Игрок матча
 lan_mvp_points = Очки вклада
 lan_next_briefing = К брифингу [Enter]

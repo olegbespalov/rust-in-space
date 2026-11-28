@@ -141,7 +141,6 @@ lan_start = 캠페인 시작 [Enter]
 lan_ready = 준비 완료 [Enter]
 lan_not_ready = 준비 취소 [Enter]
 lan_wait_launch = 호스트의 출격을 기다리는 중…
-lan_wait_workshop = 호스트가 업그레이드 상점을 열기를 기다리는 중…
 lan_mvp = 최우수 조종사
 lan_mvp_points = 기여도
 lan_next_briefing = 다음 브리핑 [Enter]

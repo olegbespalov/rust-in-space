@@ -141,7 +141,6 @@ lan_start = キャンペーン開始 [Enter]
 lan_ready = 準備完了 [Enter]
 lan_not_ready = 準備を取り消す [Enter]
 lan_wait_launch = ホストの出撃を待っています…
-lan_wait_workshop = ホストが強化ショップを開くのを待っています…
 lan_mvp = 最優秀パイロット
 lan_mvp_points = 貢献度
 lan_next_briefing = 次の作戦説明 [Enter]

@@ -1912,9 +1912,11 @@ pub fn render_lan_victory(
     kind: ShipKind,
     player_name: &str,
     points: u32,
-    progress: f32,
+    elapsed: f32,
+    duration: f32,
     res: &Resources,
 ) {
+    let progress = (elapsed / 2.4).clamp(0.0, 1.0);
     let window = vec2(screen_width(), screen_height());
     let scale = (window / vec2(960.0, 620.0)).min_element().min(1.2);
     let center = vec2(window.x * 0.5, window.y * 0.47);
@@ -2012,6 +2014,15 @@ pub fn render_lan_victory(
         label_bounds(0.793, 0.042),
         15,
         Color { a: reveal, ..WHITE },
+        res,
+    );
+    let count = (duration - elapsed).ceil().max(1.0) as u32;
+    let pulse = 1.0 + (elapsed * 5.0).sin().abs() * 0.08;
+    draw_menu_label(
+        &count.to_string(),
+        label_bounds(0.86, 0.08),
+        (42.0 * pulse) as u16,
+        GOLD,
         res,
     );
 }

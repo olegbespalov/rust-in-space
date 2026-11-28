@@ -141,7 +141,6 @@ lan_start = 开始战役 [Enter]
 lan_ready = 准备就绪 [Enter]
 lan_not_ready = 取消准备 [Enter]
 lan_wait_launch = 正在等待主机出击…
-lan_wait_workshop = 正在等待主机打开升级商店…
 lan_mvp = 本场最佳飞行员
 lan_mvp_points = 贡献值
 lan_next_briefing = 下一份简报 [Enter]

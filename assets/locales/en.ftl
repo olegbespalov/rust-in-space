@@ -141,7 +141,6 @@ lan_start = Start campaign [Enter]
 lan_ready = Ready [Enter]
 lan_not_ready = Cancel ready [Enter]
 lan_wait_launch = Waiting for the host to launch...
-lan_wait_workshop = Waiting for the host to open the Upgrade Bay...
 lan_mvp = Player of the Match
 lan_mvp_points = Contribution
 lan_next_briefing = Next briefing [Enter]

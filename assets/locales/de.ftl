@@ -141,7 +141,6 @@ lan_start = Kampagne starten [Enter]
 lan_ready = Bereit [Enter]
 lan_not_ready = Bereitschaft aufheben
 lan_wait_launch = Warte auf den Missionsstart...
-lan_wait_workshop = Warte auf die Werkstatt...
 lan_mvp = Spieler des Matches
 lan_mvp_points = Beitragspunkte
 lan_next_briefing = Nächste Einweisung [Enter]

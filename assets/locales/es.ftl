@@ -141,7 +141,6 @@ lan_start = Iniciar campaña [Enter]
 lan_ready = Listo [Enter]
 lan_not_ready = Cancelar listo [Enter]
 lan_wait_launch = Esperando a que el anfitrión despegue…
-lan_wait_workshop = Esperando a que el anfitrión abra el mercado…
 lan_mvp = Piloto de la partida
 lan_mvp_points = Contribución
 lan_next_briefing = Siguiente informe [Enter]

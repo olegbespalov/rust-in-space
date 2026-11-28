@@ -14,9 +14,10 @@ use std::time::{Duration, Instant};
 
 pub(super) const FIELD: Vec2 = vec2(1920.0, 1080.0);
 pub(super) const HOST: usize = 0;
-const VERSION: u16 = 13;
+const VERSION: u16 = 14;
 const MAX_NAME_CHARS: usize = 24;
 pub(super) const STEP: f64 = 1.0 / 60.0;
+pub(super) const VICTORY_DURATION: f64 = 3.0;
 const INPUT_PERIOD: Duration = Duration::from_nanos(33_333_334);
 const HEARTBEAT_PERIOD: Duration = Duration::from_secs(1);
 const INPUT_MAX_AGE: Duration = Duration::from_millis(300);
@@ -294,7 +295,6 @@ impl Campaign {
                 self.game.prepare_lan_mission();
                 self.transition(Phase::Launching);
             }
-            (Phase::Success, Action::Advance) if slot == HOST => self.transition(Phase::UpgradeBay),
             (Phase::UpgradeBay, Action::Buy(id)) if slot == HOST || !self.ready[slot] => {
                 if let Some(pilot) = &mut self.game.pilots[slot] {
                     let _ = pilot.buy_upgrade(id);
@@ -320,6 +320,13 @@ impl Campaign {
     }
 
     fn simulate(&mut self, dt: f32, mut inputs: impl FnMut() -> [PilotInput; MAX_PILOTS]) {
+        if self.phase == Phase::Success {
+            self.pending_time += f64::from(dt.max(0.0));
+            if self.pending_time >= VICTORY_DURATION {
+                self.transition(Phase::UpgradeBay);
+            }
+            return;
+        }
         if self.phase == Phase::Launching {
             self.pending_time += f64::from(dt.clamp(0.0, 0.25));
             if self.pending_time >= 4.5 {
@@ -1267,7 +1274,6 @@ mod tests {
             })
         );
         let stale_revision = host.campaign.revision;
-        host_command(&mut host, Action::Advance);
         wait_for_phase(&mut host, &mut guest, Phase::UpgradeBay);
         assert!(guest.state.as_ref().unwrap().mvp.is_none());
 
@@ -1460,7 +1466,7 @@ mod tests {
         let now = Instant::now();
         host.update(0.0, PilotInput::default(), now);
         host.campaign.transition(Phase::Success);
-        host_command(&mut host, Action::Advance);
+        host.update(VICTORY_DURATION as f32, PilotInput::default(), now);
         host_command(&mut host, Action::Advance);
         assert_eq!(host.campaign.phase, Phase::Briefing);
         let mission = &host.campaign.game.current_mission;
@@ -1548,7 +1554,9 @@ mod tests {
         assert_eq!(campaign.phase, Phase::Success);
         assert_eq!(campaign.snapshot().mvp.as_ref().unwrap().name, "Guest");
 
-        campaign.command(HOST, campaign.revision, Action::Advance);
+        campaign.simulate(VICTORY_DURATION as f32, || {
+            [PilotInput::default(); MAX_PILOTS]
+        });
         campaign.command(GUEST, campaign.revision, Action::Ready);
         campaign.command(HOST, campaign.revision, Action::Advance);
         campaign.command(HOST, campaign.revision, Action::Advance);
@@ -1560,6 +1568,26 @@ mod tests {
         assert_eq!(pilot.ship.health, pilot.ship.max_health);
         assert_eq!(pilot.ship.rare_metal, 9);
         assert_eq!(pilot.upgrade_level(UpgradeId::ReinforcedHull), 1);
+    }
+
+    #[test]
+    fn victory_opens_the_upgrade_bay_after_three_seconds_without_input() {
+        let mut campaign = Campaign::new(Difficulty::Nebula, "Host");
+        campaign.transition(Phase::Success);
+        let victory_revision = campaign.revision;
+
+        campaign.command(HOST, victory_revision, Action::Advance);
+        campaign.simulate(2.75, || panic!("victory should not run combat"));
+        assert_eq!(campaign.phase, Phase::Success);
+        assert_eq!(campaign.revision, victory_revision);
+        assert!(campaign.snapshot().mvp.is_some());
+
+        campaign.needs_snapshot = false;
+        campaign.simulate(0.25, || panic!("victory should not run combat"));
+        assert_eq!(campaign.phase, Phase::UpgradeBay);
+        assert_eq!(campaign.revision, victory_revision + 1);
+        assert!(campaign.needs_snapshot);
+        assert!(campaign.snapshot().mvp.is_none());
     }
 
     #[test]
