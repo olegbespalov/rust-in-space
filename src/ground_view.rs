@@ -1,4 +1,5 @@
-use crate::draw::{draw_menu_label, draw_text_with_font};
+use crate::draw::draw_menu_label;
+use crate::draw::hud::{Hud, DETAIL, METER_STRIDE};
 use crate::game::ground::{
     self, CoverKind, GroundBattle, GroundCover, GroundInput, GroundPickup, GroundPilot,
 };
@@ -202,6 +203,7 @@ pub fn draw_cursor() {
 pub fn render(
     battle: &GroundBattle,
     hud: &GroundBattle,
+    score: u32,
     slot: usize,
     names: Option<[&str; MAX_PILOTS]>,
     local: Option<GroundPilot>,
@@ -332,7 +334,7 @@ pub fn render(
             }
         }
     }
-    render_hud(hud, slot, names, &view, res);
+    render_hud(hud, score, slot, names, &view, res);
 }
 
 fn draw_cover(cover: GroundCover) {
@@ -444,40 +446,20 @@ pub fn arrival(elapsed: f32, res: &Resources) {
 
 fn render_hud(
     battle: &GroundBattle,
+    score: u32,
     slot: usize,
     names: Option<[&str; MAX_PILOTS]>,
     view: &Viewport,
     res: &Resources,
 ) {
-    let width = ground::FIELD.x * view.scale;
-    let hud_scale = (width / 1280.0).clamp(0.42, 1.3);
-    let top = view.offset.y + 12.0 * hud_scale;
-    let left = view.offset.x + 16.0 * hud_scale;
-    let foreground = color(0xffe4ac);
-    let panel = color(0x271f26);
-    let accent = color(0xa36549);
-
-    let wave_width = 314.0 * hud_scale;
-    let wave_left = view.offset.x + width - wave_width - 16.0 * hud_scale;
-    draw_rectangle(wave_left, top, wave_width, 54.0 * hud_scale, panel);
-    draw_rectangle(wave_left, top, wave_width, 2.0 * hud_scale, accent);
+    let size = ground::FIELD * view.scale;
+    let hud = Hud::new(Rect::new(view.offset.x, view.offset.y, size.x, size.y));
     let mut args = fluent_bundle::FluentArgs::new();
     args.set("wave", battle.wave);
     args.set("total", ground::WAVE_COUNT);
     args.set("remaining", battle.remaining);
     args.set("seconds", battle.spawn_in.ceil() as u32);
-    draw_menu_label(
-        &res.lang.format("ground_wave", Some(&args)),
-        Rect::new(
-            wave_left,
-            top + 5.0 * hud_scale,
-            wave_width,
-            21.0 * hud_scale,
-        ),
-        (18.0 * hud_scale) as u16,
-        foreground,
-        res,
-    );
+    let wave = res.lang.format("ground_wave", Some(&args));
     let status = res.lang.format(
         if battle.intermission() {
             "ground_next_wave"
@@ -486,103 +468,42 @@ fn render_hud(
         },
         Some(&args),
     );
-    draw_menu_label(
-        &status,
-        Rect::new(
-            wave_left,
-            top + 27.0 * hud_scale,
-            wave_width,
-            19.0 * hud_scale,
-        ),
-        (13.0 * hud_scale) as u16,
-        color(0xaec9c3),
-        res,
-    );
+    hud.objectives(&wave, &[(status, DETAIL)], res);
 
-    let row = 22.0 * hud_scale;
-    let roster_width = 160.0 * hud_scale;
-    let row_stride = row + 4.0 * hud_scale;
     let pilots = battle
         .pilots
         .iter()
         .enumerate()
         .filter_map(|(slot, pilot)| pilot.as_ref().map(|pilot| (slot, pilot)));
     for (card, (index, pilot)) in pilots.enumerate() {
-        let left = left + (card % 2) as f32 * (roster_width + 6.0 * hud_scale);
-        let y = top + (card / 2) as f32 * row_stride;
-        let health = pilot.health / ground::MAX_HEALTH;
         let label = names.map_or_else(
             || res.lang.t("ground_suit"),
             |players| players[index].into(),
         );
-        draw_rectangle(left, y, roster_width, row, panel);
-        draw_rectangle(left, y, 3.0 * hud_scale, row, TEAM_COLORS[index]);
-        draw_menu_label(
+        hud.meter(
+            card % 2,
+            (card / 2) as f32 * METER_STRIDE,
             &label,
-            Rect::new(
-                left + 5.0 * hud_scale,
-                y + 2.0 * hud_scale,
-                roster_width - 43.0 * hud_scale,
-                12.0 * hud_scale,
-            ),
-            (12.0 * hud_scale) as u16,
-            WHITE,
+            (pilot.health, ground::MAX_HEALTH),
+            TEAM_COLORS[index],
             res,
-        );
-        draw_menu_label(
-            &(pilot.health.ceil() as u32).to_string(),
-            Rect::new(
-                left + roster_width - 36.0 * hud_scale,
-                y + 2.0 * hud_scale,
-                31.0 * hud_scale,
-                12.0 * hud_scale,
-            ),
-            (11.0 * hud_scale) as u16,
-            WHITE,
-            res,
-        );
-        let bar = roster_width - 14.0 * hud_scale;
-        draw_rectangle(
-            left + 7.0 * hud_scale,
-            y + 16.0 * hud_scale,
-            bar,
-            3.0 * hud_scale,
-            color(0x583740),
-        );
-        draw_rectangle(
-            left + 7.0 * hud_scale,
-            y + 16.0 * hud_scale,
-            bar * health,
-            3.0 * hud_scale,
-            if health > 0.32 {
-                TEAM_COLORS[index]
-            } else {
-                color(0xff7a62)
-            },
         );
     }
 
-    if let Some(pilot) = &battle.pilots[slot] {
-        let note = if !pilot.is_alive() && names.is_some() {
+    let score = format!("{} {score}", res.lang.t("score"));
+    let top = battle.pilots.iter().flatten().count().div_ceil(2) as f32 * METER_STRIDE;
+    let next_row = hud.status(top, &[(&score, WHITE)], res);
+    if let Some(note) = battle.pilots[slot].as_ref().and_then(|pilot| {
+        if !pilot.is_alive() && names.is_some() {
             Some(res.lang.t("ground_spectating"))
         } else if pilot.is_alive() && pilot.rapid_fire > 0.0 {
             args.set("seconds", pilot.rapid_fire.ceil() as u32);
             Some(res.lang.format("ground_rapid_fire", Some(&args)))
         } else {
             None
-        };
-        if let Some(note) = note {
-            let count = battle.pilots.iter().flatten().count();
-            let y = top + count.div_ceil(2) as f32 * row_stride;
-            draw_text_with_font(
-                &note,
-                left + 2.0 * hud_scale,
-                y + 14.0 * hud_scale,
-                13.0 * hud_scale,
-                SKYBLUE,
-                res,
-            );
         }
+    }) {
+        hud.status(next_row, &[(&note, SKYBLUE)], res);
     }
 }
 

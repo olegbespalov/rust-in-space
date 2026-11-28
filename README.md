@@ -14,6 +14,8 @@ Fly a 2D space shooter campaign solo or with friends. Break up asteroids, fight 
 
 In mission 6, **Rust Mine**, fight on foot and repel three waves of robots. Cover is rearranged on each deployment.
 
+![Gameplay showing space combat and a firefight in Rust Mine](docs/media/gameplay.gif)
+
 ## Download and play
 
 [**Download the latest release**](https://github.com/olegbespalov/rust-in-space/releases/latest)

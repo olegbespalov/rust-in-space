@@ -320,7 +320,15 @@ impl SessionUi {
                         ground
                     };
                     let names = std::array::from_fn(|index| state.player_name(index));
-                    ground_view::render(world, ground, slot, Some(names), local, res);
+                    ground_view::render(
+                        world,
+                        ground,
+                        state.game.score,
+                        slot,
+                        Some(names),
+                        local,
+                        res,
+                    );
                     if can_control {
                         ground_view::draw_cursor();
                     }
@@ -344,7 +352,15 @@ impl SessionUi {
             Phase::Success => {
                 if let Some(ground) = &state.game.ground {
                     let names = std::array::from_fn(|index| state.player_name(index));
-                    ground_view::render(ground, ground, slot, Some(names), None, res);
+                    ground_view::render(
+                        ground,
+                        ground,
+                        state.game.score,
+                        slot,
+                        Some(names),
+                        None,
+                        res,
+                    );
                 }
                 if let Some(mvp) = &state.mvp {
                     let elapsed = (get_time() - self.phase_started_at) as f32;

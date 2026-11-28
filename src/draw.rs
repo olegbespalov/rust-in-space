@@ -1,3 +1,5 @@
+pub(crate) mod hud;
+
 use crate::components::{
     Asteroid, AudioSettings, Boss, BossAttackKind, BossPhase, BulletStyle, DevMenuItem, Difficulty,
     EnemyShip, EnemyType, Engine, Explosion, LootItem, LootType, MenuItem, Mission, MissionKind,
@@ -9,6 +11,7 @@ use crate::game::constants::{
 use crate::game::{upgrade_definition, Game, Pilot, UpgradeSelection, MAX_PILOTS, UPGRADABLE_IDS};
 use crate::model_sprite::ModelSprite;
 use crate::resources::Resources;
+use hud::{Hud, DETAIL, METER_STRIDE};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 use std::borrow::Cow;
@@ -581,7 +584,7 @@ impl<'a> LanView<'a> {
 
 pub fn render_game(game: &Game, resources: &Resources) {
     if let Some(ground) = &game.ground {
-        crate::ground_view::render(ground, ground, 0, None, None, resources);
+        crate::ground_view::render(ground, ground, game.score, 0, None, None, resources);
         return;
     }
     render_battle_world(game, None, resources);
@@ -725,109 +728,100 @@ pub fn render_battle_hud(game: &Game, lan: Option<LanView<'_>>, resources: &Reso
         return;
     };
     let ship = &pilot.ship;
-
-    let mut status_text = format!(
-        "{} {}  {} {:.0}/{:.0}",
-        resources.lang.t("score"),
-        game.score,
-        resources.lang.t("hp"),
-        ship.health.max(0.0),
-        ship.max_health
+    let hud = Hud::new(Rect::new(0.0, 0.0, bounds.x, bounds.y));
+    let lang = &resources.lang;
+    hud.meter(
+        0,
+        0.0,
+        &lang.t("hp"),
+        (ship.health, ship.max_health),
+        SKYBLUE,
+        resources,
     );
-    if lan.is_some() {
-        status_text = format!(
-            "{} {}  ·  {status_text}",
-            resources.lang.t("mission"),
-            game.current_mission.level_id
-        );
-    }
+    let score = format!("{} {}", lang.t("score"), game.score);
+    let inventory = format!(
+        "{} {} · {} {}",
+        lang.t("rust"),
+        ship.scrap,
+        lang.t("gold"),
+        ship.rare_metal
+    );
+    let mut next_row = hud.status(
+        METER_STRIDE,
+        &[(&score, WHITE), (&inventory, DETAIL)],
+        resources,
+    );
     if ship.has_shield() {
-        status_text.push_str(&format!(
-            "  {} {:.0}/{:.0}",
-            resources.lang.t("shield"),
-            ship.shield_hp,
-            ship.shield_max_hp
-        ));
-    }
-    draw_text_with_font(&status_text, 20.0, 30.0, 24.0, WHITE, resources);
-    if let Some(view) = lan.filter(|_| !pilot.is_alive()) {
-        let mut label = format!(
-            "{} · {}",
-            resources.lang.t("lan_spectating"),
-            view.names[view.focus],
+        hud.meter(
+            0,
+            next_row,
+            &lang.t("shield"),
+            (ship.shield_hp, ship.shield_max_hp),
+            match ship.shield_kind {
+                ShieldKind::Standard => SKYBLUE,
+                ShieldKind::Golden => GOLD,
+            },
+            resources,
         );
+        next_row += METER_STRIDE;
+    }
+    if let Some(view) = lan.filter(|_| !pilot.is_alive()) {
+        let label = format!("{} · {}", lang.t("lan_spectating"), view.names[view.focus]);
+        let switch = lang.t("lan_switch_pilot");
+        let rows = [(label.as_str(), GOLD), (switch.as_ref(), DETAIL)];
         if game
             .pilots
             .iter()
             .flatten()
             .filter(|pilot| pilot.is_alive())
-            .count()
-            > 1
+            .nth(1)
+            .is_some()
         {
-            label.push_str("   ");
-            label.push_str(&resources.lang.t("lan_switch_pilot"));
+            hud.status(next_row, &rows, resources);
+        } else {
+            hud.status(next_row, &rows[..1], resources);
         }
-        draw_text_with_font(&label, 20.0, 60.0, 20.0, GOLD, resources);
     } else if ship.is_invisible() {
         let cloak_text = format!(
             "{} {:.0}",
-            resources.lang.t("invisibility"),
+            lang.t("invisibility"),
             ship.invisibility_timer.ceil()
         );
-        draw_text_with_font(&cloak_text, 20.0, 60.0, 24.0, SKYBLUE, resources);
+        hud.status(next_row, &[(&cloak_text, SKYBLUE)], resources);
     }
 
-    let objectives = &game.current_mission.objectives;
-    for (row, &objective) in objectives.iter().enumerate() {
+    let mut objectives = Vec::with_capacity(game.current_mission.objectives.len());
+    for &objective in &game.current_mission.objectives {
         let complete = game.mission_progress.meets(objective);
         let status = match objective {
             MissionObjective::DefeatBoss => match &game.boss {
                 Some(boss) => {
                     format!(
-                        "{} {:.0}/{:.0}  {} {}/{}",
-                        resources.lang.t("boss_hp"),
+                        "{} {:.0}/{:.0} · {} {}/{}",
+                        lang.t("boss_hp"),
                         boss.health.ceil(),
                         boss.max_health,
-                        resources.lang.t("boss_phase"),
+                        lang.t("boss_phase"),
                         boss.phase.number(),
                         BossPhase::COUNT,
                     )
                 }
-                None => resources.lang.t("boss_defeated").to_string(),
+                None => lang.t("boss_defeated").into_owned(),
             },
             _ => format!(
-                "{}  {}/{}",
-                resources.lang.t(objective_label(objective)),
+                "{} · {}/{}",
+                lang.t(objective_label(objective)),
                 game.mission_progress
                     .amount(objective)
                     .min(objective.target()),
                 objective.target()
             ),
         };
-        draw_text_with_font(
-            &status,
-            20.0,
-            bounds.y - 30.0 - (objectives.len() - 1 - row) as f32 * 26.0,
-            24.0,
-            if complete { GREEN } else { WHITE },
-            resources,
-        );
+        objectives.push((status, if complete { GREEN } else { DETAIL }));
     }
-
-    let inventory = format!(
-        "{} {} {} | {} {}",
-        resources.lang.t("resources"),
-        resources.lang.t("rust"),
-        ship.scrap,
-        resources.lang.t("gold"),
-        ship.rare_metal
-    );
-    draw_text_with_font(
-        &inventory,
-        20.0,
-        bounds.y - 34.0 - objectives.len() as f32 * 26.0,
-        20.0,
-        GRAY,
+    let minimap_anchor = hud.objectives(
+        &format!("{} {}", lang.t("mission"), game.current_mission.level_id),
+        &objectives,
         resources,
     );
 
@@ -846,15 +840,15 @@ pub fn render_battle_hud(game: &Game, lan: Option<LanView<'_>>, resources: &Reso
     }
 
     if let Some(view) = lan {
-        draw_lan_minimap(world, view, resources);
+        draw_lan_minimap(world, view, minimap_anchor, resources);
     }
 }
 
-fn draw_lan_minimap(game: &Game, view: LanView<'_>, res: &Resources) {
+fn draw_lan_minimap(game: &Game, view: LanView<'_>, anchor: Vec2, res: &Resources) {
     const WIDTH: f32 = 168.0;
     let scale = WIDTH / game.bounds.x;
     let height = game.bounds.y * scale;
-    let origin = vec2(view.area.w - WIDTH - 68.0, 20.0);
+    let origin = anchor - vec2(WIDTH, 0.0);
     let area = view.area;
     draw_rectangle(
         origin.x,
