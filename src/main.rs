@@ -505,6 +505,7 @@ async fn main() {
                     game.solo_pilot(),
                     &upgrade_selection,
                     "upgrade_continue",
+                    0.0,
                     &resources,
                 );
                 if let Some(index) = clicked {

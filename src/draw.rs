@@ -2016,18 +2016,25 @@ pub fn render_lan_victory(
     );
 }
 
+pub fn upgrade_bay_rows_top(height: f32) -> f32 {
+    (height * 0.5 - 130.0).max(height * 0.28)
+}
+
 pub fn render_upgrade_bay(
     pilot: &Pilot,
     selection: &UpgradeSelection,
     continue_key: &str,
+    roster_space: f32,
     res: &Resources,
 ) -> Option<usize> {
     draw_background(&res.shop_background);
     let width = screen_width();
     let height = screen_height();
-    let start_y = (height * 0.5 - 130.0).max(height * 0.28);
+    let start_y = upgrade_bay_rows_top(height);
     draw_rectangle(0.0, 0.0, width, height, Color::new(0.015, 0.02, 0.06, 0.62));
-    let header_bounds = |top, height| Rect::new(0.0, top * start_y, width, height * start_y);
+    let header_height = start_y - roster_space;
+    let header_bounds =
+        |top, height| Rect::new(0.0, top * header_height, width, height * header_height);
     draw_menu_label(
         &res.lang.t("upgrade_bay_title"),
         header_bounds(0.12, 0.25),

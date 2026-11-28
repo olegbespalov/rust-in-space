@@ -342,7 +342,17 @@ impl SessionUi {
                         self.selection.next();
                     }
                 }
-                let clicked = render_upgrade_bay(pilot, &self.selection, continue_key, res);
+                let card_height = lobby_offset(96.0);
+                let card_gap = lobby_offset(8.0);
+                let roster_space = card_height + card_gap;
+                let clicked =
+                    render_upgrade_bay(pilot, &self.selection, continue_key, roster_space, res);
+                let cards_top = upgrade_bay_rows_top(screen_height()) - roster_space;
+                let cards = ship_card_row(state.game.pilot_count(), cards_top, card_height);
+                let occupied_slots = (0..MAX_PILOTS).filter(|&i| state.game.pilots[i].is_some());
+                for (pilot_slot, bounds) in occupied_slots.zip(cards) {
+                    pilot_card(state, slot, pilot_slot, bounds, res);
+                }
                 if !self.menu {
                     if let Some(index) = clicked {
                         self.selection.0 = index;
@@ -379,9 +389,9 @@ impl SessionUi {
                 } else {
                     (SKYBLUE, 14)
                 };
-                draw_text_centered(
+                upgrade_bay_notice(
                     &res.lang.t(readiness),
-                    237.0,
+                    44.0,
                     readiness_size,
                     readiness_color,
                     res,
@@ -408,14 +418,13 @@ impl SessionUi {
             .filter(|_| state.phase != Phase::Lobby)
             .and_then(|host| host.status)
         {
-            let top = if playing { 94.0 } else { 29.0 };
-            draw_text_centered(
-                &res.lang.t(status.key()),
-                top - screen_height() / 2.0,
-                14,
-                GOLD,
-                res,
-            );
+            let label = res.lang.t(status.key());
+            if state.phase == Phase::UpgradeBay {
+                upgrade_bay_notice(&label, 76.0, 14, GOLD, res);
+            } else {
+                let top = if playing { 94.0 } else { 29.0 };
+                draw_text_centered(&label, top - screen_height() / 2.0, 14, GOLD, res);
+            }
         }
 
         if self.menu {
@@ -537,6 +546,17 @@ fn lobby_offset(y: f32) -> f32 {
     y * (screen_height() / 720.0).min(1.0)
 }
 
+fn upgrade_bay_notice(text: &str, bottom_offset: f32, size: u16, color: Color, res: &Resources) {
+    let width = screen_width();
+    let bounds = Rect::new(
+        width * 0.64,
+        screen_height() - bottom_offset,
+        width * 0.32,
+        32.0,
+    );
+    draw_menu_label(text, bounds, size, color, res);
+}
+
 fn lobby_button(label: &str, y: f32, res: &Resources) -> bool {
     centered_menu_button_with_height(
         label,
@@ -559,74 +579,75 @@ fn lobby_label(text: &str, y: f32, height: f32, size: u16, color: Color, res: &R
 fn lobby_slots(state: &SnapshotView<'_>, own_slot: usize, res: &Resources) {
     let y = screen_height() / 2.0 + lobby_offset(-237.0);
     let slots = ship_card_row(MAX_PILOTS, y, lobby_offset(108.0));
-    for (slot, (pilot, bounds)) in state.game.pilots.iter().zip(slots).enumerate() {
-        let Rect {
-            x,
-            y,
-            w: width,
-            h: height,
-        } = bounds;
-        let border = if slot == own_slot { SKYBLUE } else { GRAY };
-        draw_rectangle(x, y, width, height, Color::from_rgba(12, 17, 33, 230));
-        draw_rectangle_lines(x, y, width, height, 1.0, border);
+    for (slot, bounds) in slots.enumerate() {
+        pilot_card(state, own_slot, slot, bounds, res);
+    }
+}
 
-        let mut label = format!("{}", slot + 1);
-        if slot == HOST {
-            label.push_str(" · ");
-            label.push_str(&res.lang.t("lan_slot_host"));
-        }
-        if slot == own_slot {
-            label.push_str(" · ");
-            label.push_str(&res.lang.t("lan_slot_you"));
-        }
-        draw_menu_label(
-            &label,
-            Rect::new(x, y, width, height * 0.22),
-            13,
-            border,
+fn pilot_card(
+    state: &SnapshotView<'_>,
+    own_slot: usize,
+    slot: usize,
+    bounds: Rect,
+    res: &Resources,
+) {
+    let Rect {
+        x,
+        y,
+        w: width,
+        h: height,
+    } = bounds;
+    let border = if slot == own_slot { SKYBLUE } else { GRAY };
+    draw_rectangle(x, y, width, height, Color::from_rgba(12, 17, 33, 230));
+    draw_rectangle_lines(x, y, width, height, 1.0, border);
+
+    let mut label = format!("{}", slot + 1);
+    if slot == HOST {
+        label.push_str(" · ");
+        label.push_str(&res.lang.t("lan_slot_host"));
+    }
+    if slot == own_slot {
+        label.push_str(" · ");
+        label.push_str(&res.lang.t("lan_slot_you"));
+    }
+    draw_menu_label(
+        &label,
+        Rect::new(x, y, width, height * 0.22),
+        13,
+        border,
+        res,
+    );
+
+    if let Some(pilot) = &state.game.pilots[slot] {
+        let name = state.player_name(slot);
+        let kind = pilot.ship.kind;
+        draw_ship_hull(
+            kind,
+            vec2(x + width / 2.0, y + height * 0.43),
+            (height * 0.48).min(width * 0.9),
+            0.0,
+            0.0,
+            WHITE,
             res,
         );
-
-        if let Some(pilot) = pilot {
-            let name = state.player_name(slot);
-            let kind = pilot.ship.kind;
-            draw_ship_hull(
-                kind,
-                vec2(x + width / 2.0, y + height * 0.43),
-                (height * 0.48).min(width * 0.9),
-                0.0,
-                0.0,
-                WHITE,
-                res,
-            );
-            let name_bounds = Rect::new(x, y + height * 0.65, width, height * 0.19);
-            let ship_bounds = Rect::new(x, y + height * 0.83, width, height * 0.16);
-            draw_menu_label(name, name_bounds, 16, WHITE, res);
-            draw_menu_label(&res.lang.t(kind.label()), ship_bounds, 12, SKYBLUE, res);
-            if state.ready[slot] {
-                let check = vec2(x + width - 17.0, y + 17.0);
-                draw_circle(check.x, check.y, 12.0, GREEN);
-                draw_line(
-                    check.x - 6.0,
-                    check.y,
-                    check.x - 1.5,
-                    check.y + 4.5,
-                    2.5,
-                    WHITE,
-                );
-                draw_line(
-                    check.x - 1.5,
-                    check.y + 4.5,
-                    check.x + 7.0,
-                    check.y - 5.0,
-                    2.5,
-                    WHITE,
-                );
+        let name_bounds = Rect::new(x, y + height * 0.65, width, height * 0.19);
+        let ship_bounds = Rect::new(x, y + height * 0.83, width, height * 0.16);
+        draw_menu_label(name, name_bounds, 16, WHITE, res);
+        draw_menu_label(&res.lang.t(kind.label()), ship_bounds, 12, SKYBLUE, res);
+        if state.ready[slot] {
+            let scale = (height / 108.0).min(width / 108.0).min(1.0);
+            let check = vec2(bounds.right(), y) + vec2(-17.0, 17.0) * scale;
+            draw_circle(check.x, check.y, 12.0 * scale, GREEN);
+            let points = [vec2(-6.0, 0.0), vec2(-1.5, 4.5), vec2(7.0, -5.0)];
+            for segment in points.windows(2) {
+                let from = check + segment[0] * scale;
+                let to = check + segment[1] * scale;
+                draw_line(from.x, from.y, to.x, to.y, 2.5 * scale, WHITE);
             }
-        } else {
-            let bounds = Rect::new(x, y + height * 0.22, width, height * 0.72);
-            draw_menu_label(&res.lang.t("lan_slot_empty"), bounds, 14, LIGHTGRAY, res);
         }
+    } else {
+        let bounds = Rect::new(x, y + height * 0.22, width, height * 0.72);
+        draw_menu_label(&res.lang.t("lan_slot_empty"), bounds, 14, LIGHTGRAY, res);
     }
 }
 
