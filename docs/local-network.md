@@ -6,7 +6,7 @@ Rust in Space supports campaigns for up to four pilots over an IPv4 local networ
 
 1. Connect all computers to the same local network.
 2. On the host computer, choose **Local Network** from the main menu, then **Host game**.
-3. On each guest computer, open **Local Network** and select the host under **Available games**. If discovery does not show the host, enter one of the IPv4 addresses displayed in the host lobby.
+3. On each guest computer, open **Local Network** and select the host under **Available games**. The list shows the IPv4 address, host commander name, ship model, and difficulty. Older hosts may appear by address alone. If discovery does not show the host, enter one of the IPv4 addresses displayed in the host lobby.
 4. Each player picks a ship and each guest marks **Ready**. The host chooses the difficulty and starts the campaign once at least one guest has joined and all guests are ready.
 
 The game uses TCP port `41616` for the session and UDP port `41616` for lobby discovery. Allow the game through the host computer's firewall on private networks. Discovery relies on broadcast, which some routers and guest Wi-Fi networks block; direct IPv4 entry can work when discovery is blocked, provided the computers can reach each other.

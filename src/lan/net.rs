@@ -1,5 +1,6 @@
+use crate::components::{Difficulty, ShipKind};
 use if_addrs::IfAddr;
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
@@ -19,6 +20,9 @@ const DISCOVERY_INTERVAL: Duration = Duration::from_secs(1);
 const DISCOVERY_EXPIRY: Duration = Duration::from_secs(3);
 const DISCOVER: &[u8] = b"rust-in-space/lan/1/find";
 const OFFER: &[u8] = b"rust-in-space/lan/1/offer";
+const DISCOVER_DETAILS: &[u8] = b"rust-in-space/lan/2/find";
+const OFFER_DETAILS: &[u8] = b"rust-in-space/lan/2/offer/";
+const MAX_DISCOVERY_PACKET: usize = 256;
 
 pub(super) fn endpoint(ip: Ipv4Addr) -> SocketAddrV4 {
     SocketAddrV4::new(ip, PORT)
@@ -263,6 +267,18 @@ impl FrameReader {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+pub(super) struct LobbyDetails<N = String> {
+    pub name: N,
+    pub ship: ShipKind,
+    pub difficulty: Difficulty,
+}
+
+struct LobbyOffer {
+    seen_at: Instant,
+    details: Option<LobbyDetails>,
+}
+
 pub(super) struct Advertiser(UdpSocket);
 
 impl Advertiser {
@@ -272,12 +288,28 @@ impl Advertiser {
         Ok(Self(socket))
     }
 
-    pub fn poll(&self, available: bool) -> io::Result<()> {
+    pub fn poll(&self, details: Option<LobbyDetails<&str>>) -> io::Result<()> {
         let mut bytes = [0; 64];
+        let mut extended_offer = Vec::new();
         for _ in 0..FRAME_BUDGET {
             match self.0.recv_from(&mut bytes) {
-                Ok((size, from)) if available && &bytes[..size] == DISCOVER => {
-                    if let Err(error) = self.0.send_to(OFFER, from) {
+                Ok((size, from)) => {
+                    let Some(details) = &details else {
+                        continue;
+                    };
+                    let response = match &bytes[..size] {
+                        DISCOVER => OFFER,
+                        DISCOVER_DETAILS => {
+                            if extended_offer.is_empty() {
+                                extended_offer.extend_from_slice(OFFER_DETAILS);
+                                rmp_serde::encode::write(&mut extended_offer, details)
+                                    .map_err(io::Error::other)?;
+                            }
+                            &extended_offer
+                        }
+                        _ => continue,
+                    };
+                    if let Err(error) = self.0.send_to(response, from) {
                         if !matches!(
                             error.kind(),
                             ErrorKind::WouldBlock
@@ -288,7 +320,6 @@ impl Advertiser {
                         }
                     }
                 }
-                Ok(_) => {}
                 Err(error) if error.kind() == ErrorKind::WouldBlock => break,
                 Err(error) => return Err(error),
             }
@@ -300,7 +331,7 @@ impl Advertiser {
 pub(super) struct Discovery {
     socket: UdpSocket,
     targets: BTreeSet<SocketAddrV4>,
-    hosts: BTreeMap<SocketAddrV4, Instant>,
+    hosts: BTreeMap<SocketAddrV4, LobbyOffer>,
     next_probe: Instant,
 }
 
@@ -330,32 +361,67 @@ impl Discovery {
     pub fn poll(&mut self, now: Instant) {
         if now >= self.next_probe {
             for &target in &self.targets {
+                let _ = self.socket.send_to(DISCOVER_DETAILS, target);
                 let _ = self.socket.send_to(DISCOVER, target);
             }
             self.next_probe = now + DISCOVERY_INTERVAL;
         }
 
         self.hosts
-            .retain(|_, seen| now.duration_since(*seen) < DISCOVERY_EXPIRY);
-        let mut bytes = [0; 64];
+            .retain(|_, offer| now.duration_since(offer.seen_at) < DISCOVERY_EXPIRY);
+        let mut bytes = [0; MAX_DISCOVERY_PACKET + 1];
         for _ in 0..FRAME_BUDGET {
             let Ok((size, SocketAddr::V4(from))) = self.socket.recv_from(&mut bytes) else {
                 break;
             };
-            if &bytes[..size] == OFFER
-                && self
+            if size > MAX_DISCOVERY_PACKET
+                || !self
                     .targets
                     .iter()
                     .any(|target| target.port() == from.port())
-                && (self.hosts.len() < 64 || self.hosts.contains_key(&from))
+                || (self.hosts.len() >= 64 && !self.hosts.contains_key(&from))
             {
-                self.hosts.insert(from, now);
+                continue;
             }
+            let details = match &bytes[..size] {
+                OFFER => None,
+                packet => {
+                    let Some(details) = packet
+                        .strip_prefix(OFFER_DETAILS)
+                        .and_then(|payload| rmp_serde::from_slice::<LobbyDetails>(payload).ok())
+                        .filter(|details| {
+                            !details.name.trim().is_empty()
+                                && !details.name.chars().any(char::is_control)
+                        })
+                    else {
+                        continue;
+                    };
+                    Some(details)
+                }
+            };
+            // A legacy reply must not erase newer details or keep stale details alive.
+            if details.is_none()
+                && self
+                    .hosts
+                    .get(&from)
+                    .is_some_and(|host| host.details.is_some())
+            {
+                continue;
+            }
+            self.hosts.insert(
+                from,
+                LobbyOffer {
+                    seen_at: now,
+                    details,
+                },
+            );
         }
     }
 
-    pub fn hosts(&self) -> impl Iterator<Item = SocketAddrV4> + '_ {
-        self.hosts.keys().copied()
+    pub fn hosts(&self) -> impl Iterator<Item = (SocketAddrV4, Option<&LobbyDetails>)> + '_ {
+        self.hosts
+            .iter()
+            .map(|(&address, offer)| (address, offer.details.as_ref()))
     }
 }
 
@@ -549,17 +615,50 @@ mod tests {
             unreachable!()
         };
         let mut browser = Discovery::with_targets(BTreeSet::from([address]), now).unwrap();
-        for _ in 0..30 {
-            browser.poll(now);
-            advertiser.poll(true).unwrap();
-            if browser.hosts().any(|host| host == address) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        assert_eq!(browser.hosts().collect::<Vec<_>>(), vec![address]);
+        browser.poll(now);
+        advertiser
+            .poll(Some(LobbyDetails {
+                name: "Командир 星",
+                ship: ShipKind::Specter,
+                difficulty: Difficulty::BlackHole,
+            }))
+            .unwrap();
+        browser.poll(now);
+        let offers: Vec<_> = browser.hosts().collect();
+        assert_eq!(offers.len(), 1);
+        let (found_address, details) = offers[0];
+        assert_eq!(found_address, address);
+        let details = details.unwrap();
+        assert_eq!(details.name, "Командир 星");
+        assert_eq!(details.ship, ShipKind::Specter);
+        assert!(details.difficulty == Difficulty::BlackHole);
         browser.poll(now + DISCOVERY_EXPIRY);
-        advertiser.poll(false).unwrap();
+        advertiser.poll(None).unwrap();
+        browser.poll(now + DISCOVERY_EXPIRY);
         assert_eq!(browser.hosts().count(), 0);
+    }
+
+    #[test]
+    fn discovery_still_lists_legacy_advertisers_by_address() {
+        let now = Instant::now();
+        let legacy = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        legacy.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let SocketAddr::V4(address) = legacy.local_addr().unwrap() else {
+            unreachable!()
+        };
+        let mut browser = Discovery::with_targets(BTreeSet::from([address]), now).unwrap();
+        browser.poll(now);
+        let mut packet = [0; 64];
+        for _ in 0..2 {
+            let (len, from) = legacy.recv_from(&mut packet).unwrap();
+            if &packet[..len] == DISCOVER {
+                legacy.send_to(OFFER, from).unwrap();
+            }
+        }
+        browser.poll(now);
+        let offers: Vec<_> = browser.hosts().collect();
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].0, address);
+        assert!(offers[0].1.is_none());
     }
 }

@@ -1,4 +1,6 @@
-use super::net::{self, Advertiser, Connection, Frame, COMMAND_LIMIT, SNAPSHOT_LIMIT};
+use super::net::{
+    self, Advertiser, Connection, Frame, LobbyDetails, COMMAND_LIMIT, SNAPSHOT_LIMIT,
+};
 use super::playback::Playback;
 use super::prediction::{InputProgress, Prediction};
 use crate::audio::AudioCue;
@@ -503,7 +505,14 @@ impl Host {
         let available =
             self.campaign.game.pilot_count() < MAX_PILOTS && self.campaign.phase == Phase::Lobby;
         if let Some(advertiser) = &self.advertiser {
-            if advertiser.poll(available).is_err() {
+            let details = available.then(|| LobbyDetails {
+                name: self.campaign.names[HOST]
+                    .as_deref()
+                    .unwrap_or(DEFAULT_PLAYER_NAME),
+                ship: self.campaign.game.solo_pilot().ship.kind,
+                difficulty: self.campaign.game.difficulty,
+            });
+            if advertiser.poll(details).is_err() {
                 self.advertiser = None;
             }
         }

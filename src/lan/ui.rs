@@ -120,13 +120,30 @@ pub(super) fn browser(browser: &mut Browser, res: &Resources) -> BrowserAction {
     };
     draw_text_centered(&res.lang.t(heading), -7.0, 16, SKYBLUE, res);
     let start = browser.selected_host / HOSTS_VISIBLE * HOSTS_VISIBLE;
-    for (index, address) in hosts.iter().enumerate().skip(start).take(HOSTS_VISIBLE) {
+    let row_width = screen_width().min(680.0) * 0.9;
+    for (index, (address, details)) in hosts
+        .iter()
+        .copied()
+        .enumerate()
+        .skip(start)
+        .take(HOSTS_VISIBLE)
+    {
+        let label = match details {
+            Some(details) => format!(
+                "{} · {} · {} · {}",
+                address.ip(),
+                details.name,
+                res.lang.t(details.ship.label()),
+                res.lang.t(difficulty_key(details.difficulty)),
+            ),
+            None => address.ip().to_string(),
+        };
         let clicked = menu_button(
-            &address.ip().to_string(),
+            &label,
             Rect::new(
-                field.x,
+                (screen_width() - row_width) / 2.0,
                 screen_height() / 2.0 + 13.0 + 33.0 * (index - start) as f32,
-                field.w,
+                row_width,
                 30.0,
             ),
             14,
@@ -134,7 +151,7 @@ pub(super) fn browser(browser: &mut Browser, res: &Resources) -> BrowserAction {
             res,
         );
         if clicked || (enter && !browser.focused && browser.selected_host == index) {
-            return BrowserAction::Join(*address);
+            return BrowserAction::Join(address);
         }
     }
     if hosts.len() > HOSTS_VISIBLE {
