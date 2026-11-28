@@ -1,6 +1,7 @@
 use crate::audio::AudioCue;
 use crate::components::*;
 use crate::game::constants::*;
+use crate::game::ground::GroundInput;
 use crate::game::{Pilot, MAX_PILOTS};
 use crate::systems::wrap_around;
 use macroquad::prelude::*;
@@ -11,6 +12,7 @@ pub struct PilotInput {
     pub right: bool,
     pub thrust: bool,
     pub fire: bool,
+    pub ground: GroundInput,
 }
 
 impl PilotInput {
@@ -20,6 +22,7 @@ impl PilotInput {
             right: is_key_down(KeyCode::Right),
             thrust: is_key_down(KeyCode::Up),
             fire: is_key_down(KeyCode::Space),
+            ..Self::default()
         }
     }
 }

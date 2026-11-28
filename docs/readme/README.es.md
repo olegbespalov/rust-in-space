@@ -12,6 +12,8 @@
 
 Juega la campaña de este juego de acción espacial en 2D en solitario o con amigos. Haz pedazos los asteroides, combate contra patrullas enemigas y recoge chatarra y metales raros para mejorar tu nave entre misiones. Elige entre tres niveles de dificultad.
 
+En la misión 6, **Mina oxidada**, combate a pie y repele tres oleadas de robots. Las coberturas cambian de sitio en cada despliegue.
+
 ## Descargar y jugar
 
 [**Descargar la última versión**](https://github.com/olegbespalov/rust-in-space/releases/latest)
@@ -26,6 +28,7 @@ Consulta la [guía de instalación](../installation.md) en inglés para ver las 
 - **Menú principal**. Usa ↑ / ↓ para elegir una opción, ← / → para cambiar un ajuste y Enter para confirmar. Selecciona **Idioma** para cambiar el idioma del juego.
 - **Informe de misión**. Pulsa la barra espaciadora para despegar.
 - **En vuelo**. Usa ← / → para girar, ↑ para acelerar y la barra espaciadora para disparar. Pulsa Esc para pausar una partida en solitario.
+- **A pie**. Muévete con WASD o las flechas. Apunta con el ratón y dispara con la barra espaciadora o el botón izquierdo del ratón.
 - **En pausa**. Pulsa Enter para continuar o Esc para volver al menú principal.
 - **Tras una misión**. Pulsa Enter para abrir el **Mercado de mercenarios**. Usa ↑ / ↓ para elegir y Enter para comprar una mejora o pasar al siguiente informe.
 - **Fin de la partida**. Pulsa Enter para volver al menú principal.

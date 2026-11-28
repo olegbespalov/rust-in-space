@@ -1,6 +1,6 @@
 use crate::components::{
     Asteroid, AudioSettings, Boss, BossAttackKind, BossPhase, BulletStyle, DevMenuItem, Difficulty,
-    EnemyShip, EnemyType, Engine, Explosion, LootItem, LootType, MenuItem, Mission,
+    EnemyShip, EnemyType, Engine, Explosion, LootItem, LootType, MenuItem, Mission, MissionKind,
     MissionObjective, ShieldKind, Ship, ShipKind, UpgradeId, DEFAULT_PLAYER_NAME,
 };
 use crate::game::constants::{
@@ -580,6 +580,10 @@ impl<'a> LanView<'a> {
 }
 
 pub fn render_game(game: &Game, resources: &Resources) {
+    if let Some(ground) = &game.ground {
+        crate::ground_view::render(ground, ground, 0, None, None, resources);
+        return;
+    }
     render_battle_world(game, None, resources);
     render_battle_hud(game, None, resources);
 }
@@ -1518,6 +1522,7 @@ fn objective_label(objective: MissionObjective) -> &'static str {
         MissionObjective::CollectScrap(_) => "goal_scrap",
         MissionObjective::Survive(_) => "goal_survive",
         MissionObjective::DefeatBoss => "obj_destroy_boss",
+        MissionObjective::DefeatGroundWaves(_) => "goal_ground_waves",
     }
 }
 
@@ -1606,17 +1611,40 @@ pub fn render_briefing(
         ORANGE,
         res,
     );
-    draw_briefing_fleet(ships, fleet.center() + vec2(0.0, 22.0 * scale), scale, res);
-    draw_briefing_threats(
-        mission.level_id,
-        threats.center() + vec2(0.0, 12.0 * scale),
-        scale,
-        res,
-    );
+    if mission.kind == MissionKind::Ground {
+        res.ground_art
+            .pilot(fleet.center(), 0.65, 0.0, 272.0 * scale, WHITE);
+        res.ground_art
+            .robot(threats.center(), 2.36, 0.0, 272.0 * scale, WHITE);
+        for (row, key) in ["ground_move", "ground_aim", "ground_fire"]
+            .into_iter()
+            .enumerate()
+        {
+            draw_menu_label(
+                &res.lang.t(key),
+                rect(21.0, 506.0 + row as f32 * 21.0, 310.0, 20.0),
+                15,
+                LIGHTGRAY,
+                res,
+            );
+        }
+    } else {
+        draw_briefing_fleet(ships, fleet.center() + vec2(0.0, 22.0 * scale), scale, res);
+        draw_briefing_threats(
+            mission.level_id,
+            threats.center() + vec2(0.0, 12.0 * scale),
+            scale,
+            res,
+        );
+    }
 
     match action {
         BriefingAction::Launch => menu_button(
-            &res.lang.t("press_space"),
+            &res.lang.t(if mission.kind == MissionKind::Ground {
+                "ground_deploy"
+            } else {
+                "press_space"
+            }),
             rect(285.0, 593.0, 390.0, 52.0),
             24,
             false,
@@ -1888,12 +1916,27 @@ fn pilot_label<'a>(key: &str, name: &str, res: &'a Resources) -> Cow<'a, str> {
 }
 
 fn mission_title<'a>(mission: &Mission, res: &'a Resources) -> Cow<'a, str> {
+    if mission.kind == MissionKind::Ground {
+        return res.lang.t("mission_rust_mine");
+    }
     match mission.level_id {
         1 => res.lang.t("mission_dust"),
         2 => res.lang.t("mission_kamikaze"),
         4 => res.lang.t("mission_scrap_yard"),
         5 => res.lang.t("mission_dreadnought"),
         level => level_label("mission_deep_space", level, res),
+    }
+}
+
+pub fn render_mission_arrival(
+    mission: &Mission,
+    ships: &[Option<ShipKind>],
+    elapsed: f32,
+    res: &Resources,
+) {
+    match mission.kind {
+        MissionKind::Ground => crate::ground_view::arrival(elapsed, res),
+        MissionKind::Space => render_launch_cutscene(ships, elapsed, res),
     }
 }
 
@@ -1968,15 +2011,21 @@ pub fn render_lan_victory(
         },
     );
 
-    draw_ship_hull(
-        kind,
-        center + vec2(-0.26, 0.58) * window * approach,
-        (222.0 - 128.0 * approach) * scale,
-        0.54 * approach,
-        approach,
-        WHITE,
-        res,
-    );
+    let position = center + vec2(-0.26, 0.58) * window * approach;
+    if mission.kind == MissionKind::Ground {
+        res.ground_art
+            .pilot(position, 0.65, 0.0, 222.0 * scale, WHITE);
+    } else {
+        draw_ship_hull(
+            kind,
+            position,
+            (222.0 - 128.0 * approach) * scale,
+            0.54 * approach,
+            approach,
+            WHITE,
+            res,
+        );
+    }
 
     let label_bounds = |y, h| Rect::new(0.0, window.y * y, window.x, window.y * h);
     let title_alpha = (progress * 4.0).min(1.0);
@@ -2227,13 +2276,12 @@ pub fn render_upgrade_bay(
 pub fn render_game_over(
     score: u32,
     high_score: u32,
-    ship: &Ship,
+    ship: Option<&Ship>,
     elapsed: f32,
     retry_available: bool,
     res: &Resources,
 ) -> (bool, bool) {
     let window = vec2(screen_width(), screen_height());
-    let center = ship.pos;
     let scale = (window / vec2(960.0, 620.0)).min_element().min(1.2);
     let fade = ((elapsed - 0.85) / 0.65).clamp(0.0, 1.0);
 
@@ -2245,22 +2293,24 @@ pub fn render_game_over(
         Color::new(0.0, 0.015, 0.035, 0.68),
     );
 
-    if elapsed < 0.3 {
-        draw_ship_hull(
-            ship.kind,
-            center,
-            90.0,
-            ship.rotation.to_radians() + std::f32::consts::FRAC_PI_2,
-            0.0,
-            WHITE,
-            res,
-        );
-    }
-    let explosion_elapsed = elapsed - 0.22;
-    if (0.0..0.4).contains(&explosion_elapsed) {
-        let mut explosion = Explosion::new(center, 1.8 * scale);
-        explosion.frame = (explosion_elapsed / explosion.frame_time) as usize;
-        draw_explosion(&explosion, res);
+    if let Some(ship) = ship {
+        if elapsed < 0.3 {
+            draw_ship_hull(
+                ship.kind,
+                ship.pos,
+                90.0,
+                ship.rotation.to_radians() + std::f32::consts::FRAC_PI_2,
+                0.0,
+                WHITE,
+                res,
+            );
+        }
+        let explosion_elapsed = elapsed - 0.22;
+        if (0.0..0.4).contains(&explosion_elapsed) {
+            let mut explosion = Explosion::new(ship.pos, 1.8 * scale);
+            explosion.frame = (explosion_elapsed / explosion.frame_time) as usize;
+            draw_explosion(&explosion, res);
+        }
     }
     let title_alpha = fade;
     draw_menu_label(

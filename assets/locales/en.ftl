@@ -177,3 +177,17 @@ update_github = Get { $version } on GitHub
 update_installing = Installing update…
 update_failed = Update failed. Open GitHub
 update_installed = Installed. Close and reopen
+
+mission_rust_mine = Rust Mine
+goal_ground_waves = Repel waves
+ground_deploy = Deploy · Space
+ground_deploying = Deploying on foot
+ground_move = Move · WASD / ↑↓←→
+ground_aim = Aim · Mouse
+ground_fire = Fire · Space / LMB
+ground_wave = Wave { $wave } / { $total }
+ground_remaining = Robots remaining · { $remaining }
+ground_next_wave = Next wave in { $seconds } s
+ground_suit = Suit health
+ground_spectating = Spectating
+ground_rapid_fire = Rapid fire · { $seconds } s

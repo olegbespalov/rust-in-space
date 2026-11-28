@@ -6,13 +6,23 @@
 
 ## Missions and upgrades
 
-Choose a ship before the first briefing. The briefing lists the objectives and shows silhouettes of enemies you may encounter. Press Space to launch, then complete every objective to advance. Objectives include destroying ships or asteroids, surviving for a set time, and collecting scrap. Mission five requires defeating the Dreadnought and six enemy ships in solo play. After the initial missions, deep-space sectors continue with scaling objectives and more asteroids.
+Choose a ship before the first briefing. The briefing lists the objectives and shows silhouettes of enemies you may encounter. Press Space to deploy, then complete every objective to advance. Objectives include destroying ships or asteroids, surviving for a set time, and collecting scrap. Mission five requires defeating the Dreadnought and six enemy ships in solo play.
+
+Mission six, **Rust Mine**, takes the campaign into [ground combat](#ground-combat).
 
 After each successful mission, enter the Mercenary Market and spend scrap and rare metal on ship upgrades. **Sell scrap** converts every seven scrap into one rare metal and leaves any remainder. **Dual Cannons** adds a second shot to each volley. Alpha and Specter fire both shots forward, while Delta and Vector fire one shot forward and one backward.
 
-Purchased upgrades, remaining resources, active shields, and pickup timers carry between missions during the run. Health is fully restored to the ship's current maximum at the start of each mission. The base maximum is 150 HP.
+Purchased ship upgrades, remaining resources, active ship shields, and ship pickup timers carry between missions during the run. At the start of each flight mission, the ship's health is restored to its current maximum. The base maximum is 150 HP.
 
 In solo play, the first defeat offers one quick retry. Press R or select **New Run** to return to the first briefing with the same ship and difficulty. The new run starts with zero score, resources, and upgrades. Press Enter to return to the main menu after either defeat.
+
+## Ground combat
+
+In mission six, **Rust Mine**, leave the ship and hold a mining outpost against three waves of maintenance robots. Move with WASD or the arrow keys, aim with the mouse, and hold Space or the left mouse button to fire. A [health pack and rapid-fire boost](loot.md#ground-pickups) appear between waves.
+
+Crates, compressors, and barriers are rearranged on each deployment. They block both pilots and robots and stop shots from either side. From the second wave, some robots flash before firing pink projectiles. Use cover to break their line of fire.
+
+Rust Mine is part of both the solo and [LAN campaigns](local-network.md#how-a-co-op-campaign-works). After the mine, return to the market and resume ship combat in the deep-space sectors.
 
 ## Difficulty
 

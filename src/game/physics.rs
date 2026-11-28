@@ -556,23 +556,24 @@ fn projectile_impact(
     // Use the same velocity as the movement step, including any homing turn.
     let travel = bullet.vel * dt;
     let start = bullet.pos - center - travel;
-    let c = start.length_squared() - (shield_radius + bullet.radius).powi(2);
-    let contact = if c <= 0.0 {
-        start
-    } else {
-        let a = travel.length_squared();
-        let b = start.dot(travel);
-        let discriminant = b * b - a * c;
-        if a == 0.0 || b >= 0.0 || discriminant < 0.0 {
-            return None;
-        }
-        let t = (-b - discriminant.sqrt()) / a;
-        if t > 1.0 {
-            return None;
-        }
-        start + travel * t
-    };
+    let time = circle_contact_time(start, travel, shield_radius + bullet.radius)?;
+    let contact = start + travel * time;
     Some(center + contact.normalize_or(-bullet.vel.normalize_or(Vec2::X)) * shield_radius)
+}
+
+pub(super) fn circle_contact_time(start: Vec2, travel: Vec2, radius: f32) -> Option<f32> {
+    let c = start.length_squared() - radius.powi(2);
+    if c <= 0.0 {
+        return Some(0.0);
+    }
+    let a = travel.length_squared();
+    let b = start.dot(travel);
+    let discriminant = b * b - a * c;
+    if a == 0.0 || b >= 0.0 || discriminant < 0.0 {
+        return None;
+    }
+    let time = (-b - discriminant.sqrt()) / a;
+    (time <= 1.0).then_some(time)
 }
 
 fn collision_pilot_projectile<'a>(

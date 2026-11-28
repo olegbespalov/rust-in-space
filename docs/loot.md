@@ -34,3 +34,7 @@ These are the standard drop rates on Supernova. The standard roll adds 10 on Neb
 | No standard drop | 55% | — | 7% |
 
 When scrap drops, the three pile sizes are equally likely. Enemy ships have independent extra rolls for magnetic ammo (8%), invisibility (8%), a mystery box (5%), and a golden shield (2%) on every difficulty. Rare asteroids always drop an item. The Dreadnought always drops 10–49 rare metal.
+
+## Ground pickups
+
+In [Rust Mine](gameplay.md#ground-combat), a health pack appears after the first wave and restores up to 35 suit HP. A rapid-fire boost appears after the second wave and speeds up the carbine for 9 seconds. Each pickup benefits the pilot who collects it.

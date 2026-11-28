@@ -1,4 +1,5 @@
 pub mod constants;
+pub mod ground;
 mod npc;
 mod physics;
 mod player;
@@ -115,6 +116,7 @@ pub struct MissionProgress {
     pub scrap_collected: u32,
     pub elapsed_seconds: f64,
     pub boss_defeated: bool,
+    pub waves_cleared: u32,
     interceptors_defeated: u32,
     heavy_ships_defeated: u32,
 }
@@ -138,6 +140,7 @@ impl MissionProgress {
             MissionObjective::CollectScrap(_) => self.scrap_collected,
             MissionObjective::Survive(_) => self.elapsed_seconds as u32,
             MissionObjective::DefeatBoss => u32::from(self.boss_defeated),
+            MissionObjective::DefeatGroundWaves(_) => self.waves_cleared,
         }
     }
 
@@ -176,6 +179,7 @@ pub struct Game {
     pub difficulty: Difficulty,
     pub pending_enemy_hint: Option<(bool, f32, f64)>,
     pub boss: Option<Boss>,
+    pub ground: Option<ground::GroundBattle>,
     #[serde(skip)]
     pub audio_cues: Vec<AudioCue>,
 }
@@ -207,6 +211,7 @@ impl Game {
             difficulty: Difficulty::Supernova,
             pending_enemy_hint: None,
             boss: None,
+            ground: None,
             audio_cues: Vec::new(),
         }
     }
@@ -238,6 +243,21 @@ impl Game {
         self.bullets.clear();
         self.enemy_ships.clear();
         self.loot_items.clear();
+        self.mission_progress = MissionProgress::default();
+        if self.current_mission.kind == MissionKind::Ground {
+            self.asteroids.clear();
+            self.explosions.clear();
+            self.boss = None;
+            self.pending_enemy_hint = None;
+            for pilot in self.pilots.iter_mut().flatten() {
+                pilot.mission_points = 0.0;
+            }
+            self.ground = Some(ground::GroundBattle::new(
+                self.pilots.each_ref().map(Option::is_some),
+            ));
+            return;
+        }
+        self.ground = None;
         let cooperative = self.pilot_count() > 1;
         self.boss = self
             .current_mission
@@ -254,7 +274,6 @@ impl Game {
                 }
                 boss
             });
-        self.mission_progress = MissionProgress::default();
         self.enemy_spawn_timer = self.current_mission.enemy_spawn_interval;
         self.enemy_spawn_count = 0;
         self.enemy_hint_delay = if cooperative {
@@ -296,6 +315,7 @@ impl Game {
     }
 
     pub fn next_mission(&mut self) {
+        self.ground = None;
         self.current_mission = get_mission(self.current_mission.level_id + 1);
     }
 
@@ -313,6 +333,21 @@ impl Game {
         dt: f32,
         now: f64,
     ) -> BattleOutcome {
+        if let Some(ground) = &mut self.ground {
+            let tick = ground.step(inputs, self.difficulty, dt, &mut self.audio_cues);
+            self.mission_progress.waves_cleared = ground.waves_cleared;
+            self.mission_progress.elapsed_seconds = f64::from(ground.elapsed);
+            self.score = self
+                .score
+                .saturating_add(tick.damage.iter().sum::<u32>() * SCORE_PER_ENEMY_HP);
+            for (pilot, damage) in self.pilots.iter_mut().zip(tick.damage) {
+                if let Some(pilot) = pilot {
+                    pilot.mission_points += damage as f32;
+                }
+            }
+            return tick.outcome;
+        }
+
         self.bounds = bounds;
         physics::update_timers(self, dt);
         player::update_pilots(self, inputs, dt);
@@ -336,7 +371,28 @@ impl Game {
     }
 
     pub fn has_survivors(&self) -> bool {
-        self.pilots.iter().flatten().any(Pilot::is_alive)
+        self.ground.as_ref().map_or_else(
+            || self.pilots.iter().flatten().any(Pilot::is_alive),
+            ground::GroundBattle::has_survivors,
+        )
+    }
+
+    pub fn pilot_is_alive(&self, slot: usize) -> bool {
+        self.ground.as_ref().map_or_else(
+            || self.pilots[slot].as_ref().is_some_and(Pilot::is_alive),
+            |battle| {
+                battle.pilots[slot]
+                    .as_ref()
+                    .is_some_and(ground::GroundPilot::is_alive)
+            },
+        )
+    }
+
+    pub fn remove_pilot(&mut self, slot: usize) {
+        self.pilots[slot] = None;
+        if let Some(ground) = &mut self.ground {
+            ground.pilots[slot] = None;
+        }
     }
 
     pub fn pilot_count(&self) -> usize {
@@ -381,7 +437,7 @@ fn lan_mission(mut mission: Mission, cooperative: bool) -> Mission {
                 DefeatInterceptors(n) => DefeatInterceptors(scale(n)),
                 DefeatHeavyShips(n) => DefeatHeavyShips(scale(n)),
                 CollectScrap(n) => CollectScrap(scale(n)),
-                Survive(_) | DefeatBoss => *objective,
+                Survive(_) | DefeatBoss | DefeatGroundWaves(_) => *objective,
             };
         }
         mission.asteroid_count = mission
@@ -541,8 +597,12 @@ mod tests {
                     game.set_pilot(1, ShipKind::Alpha);
                 }
 
-                // Include missions 1–5 and all three generated objective sets (6–8).
-                for level in 1..=8 {
+                // Cover the handcrafted space missions and every generated objective set.
+                for level in 1..=9 {
+                    if game.current_mission.kind == MissionKind::Ground {
+                        game.next_mission();
+                        continue;
+                    }
                     if cooperative {
                         game.prepare_lan_mission();
                     }
@@ -626,6 +686,7 @@ mod tests {
         use MissionObjective::*;
         let base = Mission {
             level_id: 1,
+            kind: MissionKind::Space,
             title: String::new(),
             objectives: vec![
                 DefeatEnemies(8),
@@ -653,6 +714,59 @@ mod tests {
         let solo = lan_mission(base, false);
         assert_eq!(solo.asteroid_count, 9);
         assert_eq!(solo.enemy_spawn_interval, 5.0);
+    }
+
+    #[test]
+    fn ground_mission_clears_three_waves_and_returns_to_the_same_ship() {
+        let mut game = Game::new(ground::FIELD);
+        game.set_pilot(0, ShipKind::Delta);
+        game.current_mission = get_mission(5);
+        game.solo_pilot_mut().ship.rare_metal = 62;
+        assert!(matches!(
+            game.solo_pilot_mut().buy_upgrade(UpgradeId::WeaponTuning),
+            BuyUpgradeResult::Bought
+        ));
+        let rare_metal = game.solo_pilot().ship.rare_metal;
+
+        game.next_mission();
+        game.start_mission();
+        assert_eq!(game.current_mission.level_id, 6);
+        assert_eq!(game.ground.as_ref().unwrap().remaining, 8);
+        assert!(game.asteroids.is_empty());
+        let dt = 1.0 / 60.0;
+        let mut outcome = BattleOutcome::Playing;
+        for frame in 0..7200 {
+            let battle = game.ground.as_ref().unwrap();
+            let pilot = battle.pilots[0].unwrap();
+            let target = battle.robots.iter().min_by(|first, second| {
+                pilot
+                    .pos
+                    .distance_squared(first.pos)
+                    .total_cmp(&pilot.pos.distance_squared(second.pos))
+            });
+            let mut inputs = [PilotInput::default(); MAX_PILOTS];
+            if let Some(robot) = target {
+                inputs[0].ground.aim =
+                    Some((robot.pos.x.round() as u16, robot.pos.y.round() as u16));
+                inputs[0].fire = true;
+            }
+            outcome = game.step(inputs, ground::FIELD, dt, f64::from(frame) * f64::from(dt));
+            game.drain_audio_cues();
+            if !matches!(outcome, BattleOutcome::Playing) {
+                break;
+            }
+        }
+
+        assert!(matches!(outcome, BattleOutcome::Success));
+        assert_eq!(game.mission_progress.waves_cleared, 3);
+        assert_eq!(game.score, (8 + 12 + 16) * 36 * SCORE_PER_ENEMY_HP);
+        game.next_mission();
+        game.start_mission();
+        assert_eq!(game.current_mission.level_id, 7);
+        assert!(game.ground.is_none());
+        assert_eq!(game.solo_pilot().ship.kind, ShipKind::Delta);
+        assert_eq!(game.solo_pilot().ship.rare_metal, rare_metal);
+        assert_eq!(game.solo_pilot().upgrade_level(UpgradeId::WeaponTuning), 1);
     }
 
     #[test]

@@ -22,3 +22,7 @@ The Dreadnought telegraphs its cannons with orange firing lines, its missiles wi
 Phase thresholds scale with maximum HP in co-op. The first shield is ready three seconds into phases two and three. Shields expire after four seconds or when their HP runs out.
 
 Enemy health bars show remaining HP. The speed column gives entry speeds in game units per second. Firing intervals are approximate.
+
+## Ground enemies
+
+In [Rust Mine](gameplay.md#ground-combat), maintenance robots chase pilots around cover and deal damage on contact. From the second wave, some robots flash pink before shooting. Crates, compressors, and barriers stop their projectiles.

@@ -2,6 +2,7 @@ mod audio;
 mod components;
 mod draw;
 mod game;
+mod ground_view;
 mod lan;
 mod localization;
 mod model_sprite;
@@ -413,8 +414,8 @@ async fn main() {
                     .pilots
                     .each_ref()
                     .map(|pilot| pilot.as_ref().map(|p| p.ship.kind));
-                render_launch_cutscene(&ships, elapsed, &resources);
-                if elapsed >= 4.5 {
+                render_mission_arrival(&game.current_mission, &ships, elapsed, &resources);
+                if elapsed >= game.current_mission.arrival_duration() {
                     game.bounds = vec2(screen_width(), screen_height());
                     game.start_mission();
                     audio.play_music(&resources.audio, MusicTrack::Gameplay);
@@ -432,14 +433,19 @@ async fn main() {
                 } else {
                     let dt = frame_dt;
                     audio.play_music(&resources.audio, MusicTrack::Gameplay);
+                    let on_foot = game.ground.is_some();
                     audio.set_engine_active(
                         &resources.audio,
-                        is_key_down(KeyCode::Up),
+                        !on_foot && is_key_down(KeyCode::Up),
                         game.solo_pilot().ship.engine.current_thrust,
                     );
 
                     let mut inputs = [PilotInput::default(); MAX_PILOTS];
-                    inputs[0] = PilotInput::keyboard();
+                    inputs[0] = if on_foot {
+                        ground_view::controls()
+                    } else {
+                        PilotInput::keyboard()
+                    };
                     let outcome = game.step(
                         inputs,
                         vec2(screen_width(), screen_height()),
@@ -468,6 +474,9 @@ async fn main() {
 
                     if matches!(state, GameState::Playing) {
                         render_game(&game, &resources);
+                        if on_foot {
+                            ground_view::draw_cursor();
+                        }
                     }
                 }
             }
@@ -548,7 +557,7 @@ async fn main() {
                 let (retry, main_menu) = render_game_over(
                     game.score,
                     saved.high_score,
-                    ship,
+                    game.ground.is_none().then_some(ship),
                     elapsed,
                     retry_available,
                     &resources,

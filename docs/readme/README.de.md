@@ -12,6 +12,8 @@
 
 Flieg die Kampagne dieses 2D-Weltraumshooters allein oder mit Freunden. Spreng Asteroiden, bekämpfe feindliche Patrouillen und sammle Schrott und seltene Metalle, um dein Schiff zwischen den Missionen aufzurüsten. Wähle aus drei Schwierigkeitsgraden.
 
+In Mission 6, **Rostmine**, kämpfst du zu Fuß gegen drei Wellen von Robotern. Die Positionen der Deckungen ändern sich bei jedem Einsatz.
+
 ## Herunterladen und spielen
 
 [**Neueste Version herunterladen**](https://github.com/olegbespalov/rust-in-space/releases/latest)
@@ -26,6 +28,7 @@ Details für deine Plattform findest du in der [Installationsanleitung](../insta
 - **Hauptmenü**. Mit ↑ / ↓ wählst du einen Menüpunkt, mit ← / → änderst du eine Einstellung und mit Enter bestätigst du die Auswahl. Unter **Sprache** stellst du die Spielsprache ein.
 - **Einsatzbesprechung**. Drück die Leertaste, um die Mission zu starten.
 - **Im Flug**. Mit ← / → drehst du das Schiff, mit ↑ gibst du Schub und mit der Leertaste schießt du. Im Einzelspiel öffnet Esc das Pausenmenü.
+- **Zu Fuß**. Beweg dich mit WASD oder den Pfeiltasten. Ziele mit der Maus und schieß mit der Leertaste oder der linken Maustaste.
 - **Pause**. Drück Enter zum Weiterspielen oder Esc, um ins Hauptmenü zurückzukehren.
 - **Nach der Mission**. Drück Enter, um den **Söldnermarkt** zu öffnen. Wähle mit ↑ / ↓ und bestätige mit Enter den Kauf oder den Wechsel zur nächsten Einsatzbesprechung.
 - **Spielende**. Mit Enter kommst du zum Hauptmenü zurück.

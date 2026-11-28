@@ -23,11 +23,28 @@ fn default_sfx_volume() -> f32 {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Mission {
     pub level_id: u32,
+    pub kind: MissionKind,
     // Kept in the LAN payload for compatibility with older peers.
     pub title: String,
     pub objectives: Vec<MissionObjective>,
     pub enemy_spawn_interval: f32,
     pub asteroid_count: usize,
+}
+
+impl Mission {
+    pub fn arrival_duration(&self) -> f32 {
+        match self.kind {
+            MissionKind::Space => 4.5,
+            MissionKind::Ground => 1.8,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MissionKind {
+    #[default]
+    Space,
+    Ground,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +56,7 @@ pub enum MissionObjective {
     CollectScrap(u32),
     Survive(u32),
     DefeatBoss,
+    DefeatGroundWaves(u32),
 }
 
 impl MissionObjective {
@@ -49,6 +67,7 @@ impl MissionObjective {
             | Self::DefeatInterceptors(target)
             | Self::DefeatHeavyShips(target)
             | Self::CollectScrap(target)
+            | Self::DefeatGroundWaves(target)
             | Self::Survive(target) => target,
             Self::DefeatBoss => 1,
         }

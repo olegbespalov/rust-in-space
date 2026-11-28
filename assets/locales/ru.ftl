@@ -177,3 +177,17 @@ update_github = Скачать { $version } с GitHub
 update_installing = Устанавливаем обновление…
 update_failed = Ошибка обновления. Открыть GitHub
 update_installed = Установлено. Закрыть и запустить снова
+
+mission_rust_mine = Ржавая шахта
+goal_ground_waves = Отбить волны
+ground_deploy = Высадка · Пробел
+ground_deploying = Высадка на базу
+ground_move = Движение · WASD / ↑↓←→
+ground_aim = Прицел · Мышь
+ground_fire = Огонь · Пробел / ЛКМ
+ground_wave = Волна { $wave } / { $total }
+ground_remaining = Осталось роботов · { $remaining }
+ground_next_wave = Новая волна через { $seconds } с
+ground_suit = Здоровье
+ground_spectating = Наблюдение
+ground_rapid_fire = Скорострельность · { $seconds } с

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const FIELD: Vec2 = vec2(1920.0, 1080.0);
 pub(super) const HOST: usize = 0;
-const VERSION: u16 = 14;
+const VERSION: u16 = 16;
 const MAX_NAME_CHARS: usize = 24;
 pub(super) const STEP: f64 = 1.0 / 60.0;
 pub(super) const VICTORY_DURATION: f64 = 3.0;
@@ -224,7 +224,13 @@ impl Campaign {
             .iter()
             .enumerate()
             .filter_map(|(slot, pilot)| pilot.as_ref().map(|pilot| (slot, pilot)))
-            .max_by_key(|&(slot, pilot)| (pilot.mission_points(), pilot.is_alive(), Reverse(slot)))
+            .max_by_key(|&(slot, pilot)| {
+                (
+                    pilot.mission_points(),
+                    self.game.pilot_is_alive(slot),
+                    Reverse(slot),
+                )
+            })
             .map(|(slot, pilot)| MatchMvp {
                 name: self.names[slot]
                     .as_deref()
@@ -243,7 +249,7 @@ impl Campaign {
     }
 
     fn remove_guest(&mut self, slot: usize) {
-        self.game.pilots[slot] = None;
+        self.game.remove_pilot(slot);
         self.names[slot] = None;
         self.ready[slot] = false;
         self.needs_snapshot = true;
@@ -331,7 +337,7 @@ impl Campaign {
         }
         if self.phase == Phase::Launching {
             self.pending_time += f64::from(dt.clamp(0.0, 0.25));
-            if self.pending_time >= 4.5 {
+            if self.pending_time >= f64::from(self.game.current_mission.arrival_duration()) {
                 self.game.start_mission();
                 self.transition(Phase::Playing);
             }
@@ -404,6 +410,15 @@ impl GuestPeer {
         self.pressed.right |= keys.right && !self.input.right;
         self.pressed.thrust |= keys.thrust && !self.input.thrust;
         self.pressed.fire |= keys.fire && !self.input.fire;
+        if keys.fire && !self.input.fire {
+            self.pressed.ground.aim = keys.ground.aim;
+        }
+        for axis in 0..keys.ground.movement.len() {
+            let movement = keys.ground.movement[axis];
+            if movement != 0 && movement != self.input.ground.movement[axis] {
+                self.pressed.ground.movement[axis] = movement;
+            }
+        }
         self.input = keys;
         self.input_revision = revision;
         self.input_sequence = sequence;
@@ -424,6 +439,21 @@ impl GuestPeer {
             right: self.input.right || pressed.right,
             thrust: self.input.thrust || pressed.thrust,
             fire: self.input.fire || pressed.fire,
+            ground: crate::game::ground::GroundInput {
+                aim: if pressed.fire && !self.input.fire {
+                    pressed.ground.aim.or(self.input.ground.aim)
+                } else {
+                    self.input.ground.aim
+                },
+                movement: std::array::from_fn(|axis| {
+                    let held = self.input.ground.movement[axis];
+                    if held == 0 {
+                        pressed.ground.movement[axis]
+                    } else {
+                        held
+                    }
+                }),
+            },
         }
     }
 
@@ -731,7 +761,7 @@ pub(super) struct Guest {
     pub prediction: Prediction,
     pub playback: Playback,
     next_input: Instant,
-    last_sent_sequence: u64,
+    last_sent_input: Option<(u64, PilotInput)>,
 }
 
 impl Guest {
@@ -744,7 +774,7 @@ impl Guest {
             prediction: Prediction::default(),
             playback: Playback::default(),
             next_input: now,
-            last_sent_sequence: 0,
+            last_sent_input: None,
         })
     }
 
@@ -832,8 +862,17 @@ impl Guest {
             .map_err(|_| Status::HostLost)?;
         }
         let sequence = self.prediction.set_input(revision, input);
-        let input_changed = sequence != self.last_sent_sequence;
-        if now >= self.next_input || input_changed {
+        // Send button edges immediately. Sample continuous cursor motion at the input rate.
+        let discrete = |mut input: PilotInput| {
+            input.ground.aim = None;
+            input
+        };
+        let edge = self
+            .last_sent_input
+            .is_none_or(|(last_revision, last_input)| {
+                last_revision != revision || discrete(last_input) != discrete(input)
+            });
+        if now >= self.next_input || edge {
             peer.queue(
                 &FromClient::Input {
                     revision,
@@ -841,11 +880,11 @@ impl Guest {
                     keys: input,
                 },
                 COMMAND_LIMIT,
-                !input_changed,
+                !edge,
                 now,
             )
             .map_err(|_| Status::HostLost)?;
-            self.last_sent_sequence = sequence;
+            self.last_sent_input = Some((revision, input));
             self.next_input = now
                 + if state.phase == Phase::Playing {
                     INPUT_PERIOD
@@ -1363,6 +1402,109 @@ mod tests {
     }
 
     #[test]
+    fn ground_mission_runs_over_lan_and_returns_to_space_after_a_guest_leaves() {
+        use crate::components::MissionKind;
+        use crate::game::ground::{GroundInput, GroundRobot};
+
+        let mut host = create_host();
+        let mut guest = connect(&mut host);
+        host.campaign.game.current_mission = get_mission(5);
+        host.campaign.transition(Phase::UpgradeBay);
+        wait_for_phase(&mut host, &mut guest, Phase::UpgradeBay);
+        guest_command(&mut guest, Action::Ready);
+        wait_for(&mut host, &mut guest, |host, _| host.campaign.ready[GUEST]);
+        host_command(&mut host, Action::Advance);
+        wait_for_phase(&mut host, &mut guest, Phase::Briefing);
+        assert_eq!(
+            guest.state.as_ref().unwrap().game.current_mission.kind,
+            MissionKind::Ground
+        );
+        host_command(&mut host, Action::Advance);
+        wait_for_phase(&mut host, &mut guest, Phase::Playing);
+
+        let ground = host.campaign.game.ground.as_mut().unwrap();
+        assert_eq!(ground.remaining, 12);
+        let state = guest.state.as_ref().unwrap();
+        assert_eq!(state.game.ground.as_ref().unwrap().cover, ground.cover);
+        assert_eq!(ground.cover.len(), 8);
+        let initial = ground.pilots[GUEST].unwrap().pos;
+        let target = initial + vec2(75.0, 0.0);
+        ground.robots.push(GroundRobot::new(target, 0.0, false));
+        ground.remaining += 1;
+        let input = PilotInput {
+            fire: true,
+            ground: GroundInput {
+                aim: Some((target.x as u16, target.y as u16)),
+                movement: [0, -1],
+            },
+            ..PilotInput::default()
+        };
+        let state = guest.state.as_ref().unwrap();
+        let predicted = guest
+            .prediction
+            .advance_ground(
+                state.revision,
+                state.game.ground.as_ref().unwrap().pilots[GUEST].unwrap(),
+                input,
+                STEP as f32,
+                &state.game.ground.as_ref().unwrap().cover,
+            )
+            .unwrap();
+        assert!(predicted.pos.y < initial.y);
+        assert_eq!(
+            host.campaign.game.ground.as_ref().unwrap().pilots[GUEST]
+                .unwrap()
+                .pos,
+            initial
+        );
+        guest.send(None, input, Instant::now()).unwrap();
+        wait_for(&mut host, &mut guest, |_, guest| {
+            let game = &guest.state.as_ref().unwrap().game;
+            let ground = game.ground.as_ref().unwrap();
+            game.score > 0 && ground.pilots[GUEST].unwrap().pos.y < initial.y
+        });
+        assert!(
+            host.campaign.game.pilots[GUEST]
+                .as_ref()
+                .unwrap()
+                .mission_points()
+                > 0
+        );
+
+        host.campaign.game.ground.as_mut().unwrap().pilots[GUEST]
+            .as_mut()
+            .unwrap()
+            .health = 0.0;
+        wait_for(&mut host, &mut guest, |_, guest| {
+            let state = guest.state.as_ref().unwrap();
+            state.phase == Phase::Playing && !state.game.pilot_is_alive(GUEST)
+        });
+        drop(guest);
+        for _ in 0..100 {
+            host.poll(Instant::now());
+            if host.guests[GUEST].is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let ground = host.campaign.game.ground.as_mut().unwrap();
+        assert!(ground.pilots[GUEST].is_none());
+        ground.wave = 3;
+        ground.remaining = 0;
+        ground.spawn_in = 10.0;
+        ground.robots.clear();
+        let now = Instant::now();
+        host.update(STEP as f32, PilotInput::default(), now);
+        assert_eq!(host.campaign.phase, Phase::Success);
+        host.update(VICTORY_DURATION as f32, PilotInput::default(), now);
+        assert_eq!(host.campaign.phase, Phase::UpgradeBay);
+        host_command(&mut host, Action::Advance);
+        assert_eq!(host.campaign.game.current_mission.level_id, 7);
+        assert_eq!(host.campaign.game.current_mission.kind, MissionKind::Space);
+        assert!(host.campaign.game.ground.is_none());
+    }
+
+    #[test]
     fn four_pilots_share_a_battle_with_independent_input_and_disconnects() {
         let mut host = create_host();
         let [mut first, mut second, mut third] = std::array::from_fn(|_| connect(&mut host));
@@ -1425,7 +1567,14 @@ mod tests {
         let mut incompatible = Connection::new(wrong, SNAPSHOT_LIMIT, Instant::now()).unwrap();
         let now = Instant::now();
         incompatible
-            .queue_handshake(&FromClient::Hello(VERSION - 1), COMMAND_LIMIT, now)
+            .queue_handshake(
+                &FromClient::Join {
+                    version: VERSION - 1,
+                    name: "Previous version".to_owned(),
+                },
+                COMMAND_LIMIT,
+                now,
+            )
             .unwrap();
         incompatible.flush(now).unwrap();
         let mut full = false;

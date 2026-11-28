@@ -177,3 +177,17 @@ update_github = GitHub에서 { $version } 다운로드
 update_installing = 업데이트 설치 중…
 update_failed = 업데이트 실패. GitHub 열기
 update_installed = 설치 완료. 닫은 후 다시 열기
+
+mission_rust_mine = 녹슨 광산
+goal_ground_waves = 공격 웨이브 격퇴
+ground_deploy = 출격 · 스페이스
+ground_deploying = 도보로 투입 중
+ground_move = 이동 · WASD / ↑↓←→
+ground_aim = 조준 · 마우스
+ground_fire = 사격 · 스페이스 / 왼쪽 클릭
+ground_wave = 웨이브 { $wave } / { $total }
+ground_remaining = 남은 로봇 · { $remaining }
+ground_next_wave = 다음 웨이브까지 { $seconds }초
+ground_suit = 체력
+ground_spectating = 관전 중
+ground_rapid_fire = 빠른 사격 · { $seconds }초

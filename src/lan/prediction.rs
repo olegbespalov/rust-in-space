@@ -1,5 +1,6 @@
 use super::session::{Phase, Snapshot, STEP};
 use crate::components::Ship;
+use crate::game::ground::{GroundCover, GroundPilot};
 use crate::game::{advance_ship_movement, Game, Pilot, PilotInput};
 use macroquad::prelude::Vec2;
 use serde::{Deserialize, Serialize};
@@ -50,13 +51,10 @@ impl Prediction {
         state: &Snapshot<Game>,
         slot: usize,
     ) {
-        let Some(pilot) = state.game.pilots[slot]
-            .as_ref()
-            .filter(|pilot| pilot.is_alive() && state.phase == Phase::Playing)
-        else {
+        if state.phase != Phase::Playing || !state.game.pilot_is_alive(slot) {
             self.clear_movement();
             return;
-        };
+        }
         let Some(previous) = previous.filter(|previous| {
             previous.revision == state.revision
                 && self.revision == state.revision
@@ -65,15 +63,11 @@ impl Prediction {
             self.clear_movement();
             return;
         };
-        let Some(old_pilot) = previous.game.pilots[slot]
-            .as_ref()
-            .filter(|pilot| pilot.is_alive())
-        else {
+        let Some(before) = self.project_pose(&previous.game, slot) else {
             self.clear_movement();
             return;
         };
 
-        let before = self.project(old_pilot, previous.game.bounds);
         let acknowledged = state.input_ack[slot];
         while self
             .pending
@@ -85,9 +79,12 @@ impl Prediction {
         if acknowledged.sequence == self.progress.sequence {
             self.progress.steps = self.progress.steps.max(acknowledged.steps);
         }
-        let after = self.project(pilot, state.game.bounds);
-        let position = before.pos + self.position_correction - after.pos;
-        let rotation = before.rotation + self.rotation_correction - after.rotation;
+        let Some(after) = self.project_pose(&state.game, slot) else {
+            self.clear_movement();
+            return;
+        };
+        let position = before.0 + self.position_correction - after.0;
+        let rotation = before.1 + self.rotation_correction - after.1;
         let rotation = (rotation + 180.0).rem_euclid(360.0) - 180.0;
         // Large changes, including crossing the arena edge, need to snap.
         self.position_correction = if position.length_squared() <= MAX_SMOOTH_DISTANCE.powi(2) {
@@ -114,7 +111,35 @@ impl Prediction {
         if !pilot.is_alive() {
             return None;
         }
+        self.record_steps(dt);
 
+        let mut ship = self.project(pilot, bounds);
+        ship.pos += self.position_correction;
+        ship.rotation += self.rotation_correction;
+        Some(ship)
+    }
+
+    pub fn advance_ground(
+        &mut self,
+        revision: u64,
+        pilot: GroundPilot,
+        input: PilotInput,
+        dt: f32,
+        cover: &[GroundCover],
+    ) -> Option<GroundPilot> {
+        self.set_input(revision, input);
+        if !pilot.is_alive() {
+            return None;
+        }
+        self.record_steps(dt);
+        let mut pilot = self.project_ground(pilot, cover);
+        pilot.correct_position(self.position_correction, cover);
+        pilot.facing += self.rotation_correction.to_radians();
+        pilot.point_at(input.ground.aim);
+        Some(pilot)
+    }
+
+    fn record_steps(&mut self, dt: f32) {
         let dt = dt.clamp(0.0, 0.25);
         self.remainder += f64::from(dt);
         while self.remainder >= STEP && self.pending.len() < MAX_PENDING_STEPS {
@@ -128,11 +153,6 @@ impl Prediction {
         let decay = (-CORRECTION_RATE * dt).exp();
         self.position_correction *= decay;
         self.rotation_correction *= decay;
-
-        let mut ship = self.project(pilot, bounds);
-        ship.pos += self.position_correction;
-        ship.rotation += self.rotation_correction;
-        Some(ship)
     }
 
     fn clear_movement(&mut self) {
@@ -159,6 +179,31 @@ impl Prediction {
             );
         }
         ship
+    }
+
+    fn project_ground(&self, mut pilot: GroundPilot, cover: &[GroundCover]) -> GroundPilot {
+        for &(_, input) in &self.pending {
+            pilot.advance_movement(input.ground, STEP as f32, cover);
+        }
+        if self.remainder > 0.0 {
+            pilot.advance_movement(self.input.ground, self.remainder as f32, cover);
+        }
+        pilot
+    }
+
+    fn project_pose(&self, game: &Game, slot: usize) -> Option<(Vec2, f32)> {
+        if let Some(ground) = &game.ground {
+            let pilot = self.project_ground(
+                ground.pilots[slot].filter(GroundPilot::is_alive)?,
+                &ground.cover,
+            );
+            return Some((pilot.pos, pilot.facing.to_degrees()));
+        }
+        let pilot = game.pilots[slot]
+            .as_ref()
+            .filter(|pilot| pilot.is_alive())?;
+        let ship = self.project(pilot, game.bounds);
+        Some((ship.pos, ship.rotation))
     }
 }
 

@@ -6,6 +6,7 @@ use crate::audio::{AudioState, MusicTrack};
 use crate::components::Ship;
 use crate::draw::*;
 use crate::game::{Game, PilotInput, UpgradeSelection, MAX_PILOTS};
+use crate::ground_view;
 use crate::resources::Resources;
 use macroquad::prelude::*;
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -287,25 +288,64 @@ impl SessionUi {
                     .pilots
                     .each_ref()
                     .map(|pilot| pilot.as_ref().map(|p| p.ship.kind));
-                render_launch_cutscene(&ships, (get_time() - self.phase_started_at) as f32, res);
+                render_mission_arrival(
+                    &state.game.current_mission,
+                    &ships,
+                    (get_time() - self.phase_started_at) as f32,
+                    res,
+                );
             }
             Phase::Playing => {
-                if !self.menu && pilot.is_alive() {
-                    controls.input = PilotInput::keyboard();
+                if let Some(ground) = &state.game.ground {
+                    let can_control = !self.menu && state.game.pilot_is_alive(slot);
+                    if can_control {
+                        controls.input = ground_view::controls();
+                    }
+                    let mut local = ground.pilots[slot];
+                    let world = if let Some(guest) = guest {
+                        if let Some(pilot) = local {
+                            local = guest
+                                .prediction
+                                .advance_ground(
+                                    state.revision,
+                                    pilot,
+                                    controls.input,
+                                    guest.dt,
+                                    &ground.cover,
+                                )
+                                .or(local);
+                        }
+                        guest.world.ground.as_ref().unwrap_or(ground)
+                    } else {
+                        ground
+                    };
+                    let names = std::array::from_fn(|index| state.player_name(index));
+                    ground_view::render(world, ground, slot, Some(names), local, res);
+                    if can_control {
+                        ground_view::draw_cursor();
+                    }
+                } else {
+                    if !self.menu && pilot.is_alive() {
+                        controls.input = PilotInput::keyboard();
+                    }
+                    let (world, local_ship) = guest.map_or((state.game, None), |guest| {
+                        let ship = guest.prediction.advance(
+                            state.revision,
+                            pilot,
+                            state.game.bounds,
+                            controls.input,
+                            guest.dt,
+                        );
+                        (guest.world, ship)
+                    });
+                    self.battle(state, world, slot, local_ship.as_ref(), res);
                 }
-                let (world, local_ship) = guest.map_or((state.game, None), |guest| {
-                    let ship = guest.prediction.advance(
-                        state.revision,
-                        pilot,
-                        state.game.bounds,
-                        controls.input,
-                        guest.dt,
-                    );
-                    (guest.world, ship)
-                });
-                self.battle(state, world, slot, local_ship.as_ref(), res);
             }
             Phase::Success => {
+                if let Some(ground) = &state.game.ground {
+                    let names = std::array::from_fn(|index| state.player_name(index));
+                    ground_view::render(ground, ground, slot, Some(names), None, res);
+                }
                 if let Some(mvp) = &state.mvp {
                     let elapsed = (get_time() - self.phase_started_at) as f32;
                     render_lan_victory(

@@ -177,3 +177,17 @@ update_github = Descargar { $version } en GitHub
 update_installing = Instalando actualización…
 update_failed = Error al actualizar. Abrir GitHub
 update_installed = Instalado. Cierra y vuelve a abrir
+
+mission_rust_mine = Mina oxidada
+goal_ground_waves = Repeler oleadas
+ground_deploy = Desplegar · Espacio
+ground_deploying = Despliegue a pie
+ground_move = Moverse · WASD / ↑↓←→
+ground_aim = Apuntar · Ratón
+ground_fire = Disparar · Espacio / Clic izq.
+ground_wave = Oleada { $wave } / { $total }
+ground_remaining = Robots restantes · { $remaining }
+ground_next_wave = Siguiente oleada en { $seconds } s
+ground_suit = Salud
+ground_spectating = Observando
+ground_rapid_fire = Fuego rápido · { $seconds } s

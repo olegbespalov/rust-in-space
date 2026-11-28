@@ -177,3 +177,17 @@ update_github = 在 GitHub 下载 { $version }
 update_installing = 正在安装更新…
 update_failed = 更新失败。打开 GitHub
 update_installed = 更新完成。关闭后重新打开
+
+mission_rust_mine = 锈蚀矿场
+goal_ground_waves = 击退敌袭
+ground_deploy = 部署 · 空格
+ground_deploying = 正在徒步部署
+ground_move = 移动 · WASD / ↑↓←→
+ground_aim = 瞄准 · 鼠标
+ground_fire = 射击 · 空格 / 左键
+ground_wave = 第 { $wave } / { $total } 波
+ground_remaining = 剩余机器人 · { $remaining }
+ground_next_wave = { $seconds } 秒后开始下一波
+ground_suit = 生命值
+ground_spectating = 观战中
+ground_rapid_fire = 快速射击 · { $seconds } 秒

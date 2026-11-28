@@ -102,11 +102,12 @@ fn read_save(path: &Path, contents: io::Result<Vec<u8>>) -> Option<SaveData> {
 }
 
 pub fn get_mission(level: u32) -> Mission {
-    use crate::components::MissionObjective::*;
+    use crate::components::{MissionKind, MissionObjective::*};
 
     match level {
         1 => Mission {
             level_id: 1,
+            kind: MissionKind::Space,
             title: "Operation: Dust".to_string(),
             objectives: vec![DefeatEnemies(8), DestroyAsteroids(10)],
             enemy_spawn_interval: 5.5,
@@ -114,6 +115,7 @@ pub fn get_mission(level: u32) -> Mission {
         },
         2 => Mission {
             level_id: 2,
+            kind: MissionKind::Space,
             title: "Нападение камикадзе".to_string(),
             objectives: vec![Survive(60), DefeatInterceptors(5)],
             enemy_spawn_interval: 2.0,
@@ -121,6 +123,7 @@ pub fn get_mission(level: u32) -> Mission {
         },
         4 => Mission {
             level_id: 4,
+            kind: MissionKind::Space,
             title: "Scrap Yard".to_string(),
             objectives: vec![CollectScrap(35), DefeatHeavyShips(3)],
             enemy_spawn_interval: 2.5,
@@ -128,13 +131,23 @@ pub fn get_mission(level: u32) -> Mission {
         },
         5 => Mission {
             level_id: 5,
+            kind: MissionKind::Space,
             title: "Boss: Dreadnought".to_string(),
             objectives: vec![DefeatBoss, DefeatEnemies(6)],
             enemy_spawn_interval: 6.0,
             asteroid_count: 0,
         },
+        6 => Mission {
+            level_id: 6,
+            kind: MissionKind::Ground,
+            title: "Rust Mine".to_string(),
+            objectives: vec![DefeatGroundWaves(crate::game::ground::WAVE_COUNT)],
+            enemy_spawn_interval: 0.0,
+            asteroid_count: 0,
+        },
         _ => Mission {
             level_id: level,
+            kind: MissionKind::Space,
             title: format!("Deep Space sector {level}"),
             objectives: match level % 3 {
                 2 => vec![Survive(50 + level.min(30)), DefeatHeavyShips(3)],

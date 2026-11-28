@@ -177,3 +177,17 @@ update_github = { $version } auf GitHub laden
 update_installing = Update wird installiert…
 update_failed = Update fehlgeschlagen. GitHub öffnen
 update_installed = Installiert. Schließen und neu öffnen
+
+mission_rust_mine = Rostmine
+goal_ground_waves = Wellen abwehren
+ground_deploy = Aussteigen · Leertaste
+ground_deploying = Einsatz zu Fuß
+ground_move = Bewegen · WASD / ↑↓←→
+ground_aim = Zielen · Maus
+ground_fire = Feuer · Leertaste / Linksklick
+ground_wave = Welle { $wave } / { $total }
+ground_remaining = Verbleibende Roboter · { $remaining }
+ground_next_wave = Nächste Welle in { $seconds } s
+ground_suit = Gesundheit
+ground_spectating = Zuschauen
+ground_rapid_fire = Schnellfeuer · { $seconds } s

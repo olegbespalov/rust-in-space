@@ -15,11 +15,7 @@ pub(super) struct Playback {
 
 impl Playback {
     pub fn record(&mut self, previous: Snapshot<Game>, next: &Snapshot<Game>, slot: usize) {
-        let local_alive = |state: &Snapshot<Game>| {
-            state.game.pilots[slot]
-                .as_ref()
-                .is_some_and(|pilot| pilot.is_alive())
-        };
+        let local_alive = |state: &Snapshot<Game>| state.game.pilot_is_alive(slot);
         if previous.phase != Phase::Playing
             || next.phase != Phase::Playing
             || previous.revision != next.revision

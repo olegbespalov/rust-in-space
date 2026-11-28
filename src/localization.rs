@@ -170,6 +170,10 @@ mod tests {
         args.set("level", 12);
         args.set("name", "Pilot");
         args.set("version", "v1.2.3");
+        args.set("wave", 1);
+        args.set("total", 3);
+        args.set("remaining", 12);
+        args.set("seconds", 4);
 
         for &(language, tag, source) in CATALOGS {
             let english = CATALOGS[0].2;

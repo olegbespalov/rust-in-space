@@ -1,4 +1,5 @@
 use crate::components::ShipKind;
+use crate::ground_view::GroundArt;
 use crate::localization::{Language, Localization};
 use crate::model_sprite::ModelSprite;
 use crate::ship_model::ShipModel;
@@ -29,6 +30,7 @@ pub struct Resources {
     korean_font: OnceCell<Font>,
     pub lang: Localization,
     pub audio: AudioAssets,
+    pub ground_art: GroundArt,
 
     pub ship_body: Texture2D,
     ship_models: [Option<ShipModel>; ShipKind::ALL.len()],
@@ -258,6 +260,7 @@ impl Resources {
             korean_font: OnceCell::new(),
             lang: Localization::new(),
             audio,
+            ground_art: GroundArt::load().await,
             ship_body,
             ship_models,
             ship_flame,

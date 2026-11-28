@@ -177,3 +177,17 @@ update_github = GitHubで { $version } を入手
 update_installing = 更新をインストール中…
 update_failed = 更新に失敗しました。GitHubを開く
 update_installed = 更新完了。終了して開き直す
+
+mission_rust_mine = 錆びた鉱山
+goal_ground_waves = 敵の波状攻撃を撃退
+ground_deploy = 降下 · スペース
+ground_deploying = 地上に展開中
+ground_move = 移動 · WASD / ↑↓←→
+ground_aim = 照準 · マウス
+ground_fire = 射撃 · スペース / 左クリック
+ground_wave = ウェーブ { $wave } / { $total }
+ground_remaining = 残りのロボット · { $remaining }
+ground_next_wave = 次のウェーブまで { $seconds } 秒
+ground_suit = 体力
+ground_spectating = 観戦中
+ground_rapid_fire = 連射強化 · { $seconds } 秒
