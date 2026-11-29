@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const FIELD: Vec2 = vec2(1920.0, 1080.0);
 pub(super) const HOST: usize = 0;
-const VERSION: u16 = 18;
+const VERSION: u16 = 19;
 const MAX_NAME_CHARS: usize = 24;
 pub(super) const STEP: f64 = 1.0 / 60.0;
 pub(super) const VICTORY_DURATION: f64 = 3.0;
@@ -1425,13 +1425,48 @@ mod tests {
     }
 
     #[test]
+    fn dreadnought_pair_synchronizes_remaining_boss_and_mission_completion() {
+        let mut host = create_host();
+        let mut guest = connect(&mut host);
+        host.campaign.game.current_mission = get_mission(7);
+        host.campaign.transition(Phase::UpgradeBay);
+        wait_for_phase(&mut host, &mut guest, Phase::UpgradeBay);
+        guest_command(&mut guest, Action::Ready);
+        wait_for(&mut host, &mut guest, |host, _| host.campaign.ready[GUEST]);
+        host_command(&mut host, Action::Advance);
+        wait_for_phase(&mut host, &mut guest, Phase::Briefing);
+        let state = guest.state.as_ref().unwrap();
+        assert_eq!(state.game.current_mission.level_id, 8);
+        assert_eq!(state.game.current_mission.dreadnought_count(), 2);
+        host_command(&mut host, Action::Advance);
+        wait_for_phase(&mut host, &mut guest, Phase::Playing);
+        assert_eq!(guest.state.as_ref().unwrap().game.bosses.len(), 2);
+
+        let game = &mut host.campaign.game;
+        game.mission_progress.enemies_defeated = 9;
+        game.bosses[0].health = 0.0;
+        wait_for(&mut host, &mut guest, |_, guest| {
+            let state = guest.state.as_ref().unwrap();
+            state.phase == Phase::Playing
+                && state.game.mission_progress.bosses_defeated == 1
+                && state.game.bosses.len() == 1
+        });
+
+        host.campaign.game.bosses[0].health = 0.0;
+        wait_for_phase(&mut host, &mut guest, Phase::Success);
+        let game = &guest.state.as_ref().unwrap().game;
+        assert_eq!(game.mission_progress.bosses_defeated, 2);
+        assert!(game.bosses.is_empty());
+    }
+
+    #[test]
     fn ground_mission_runs_over_lan_and_returns_to_space_after_a_guest_leaves() {
         use crate::components::MissionKind;
         use crate::game::ground::{GroundInput, GroundPickupKind, GroundRobot, WAVE_COUNT};
 
         let mut host = create_host();
         let mut guest = connect(&mut host);
-        host.campaign.game.current_mission = get_mission(5);
+        host.campaign.game.current_mission = get_mission(2);
         host.campaign.transition(Phase::UpgradeBay);
         wait_for_phase(&mut host, &mut guest, Phase::UpgradeBay);
         guest_command(&mut guest, Action::Ready);
@@ -1577,7 +1612,7 @@ mod tests {
         host.update(VICTORY_DURATION as f32, PilotInput::default(), now);
         assert_eq!(host.campaign.phase, Phase::UpgradeBay);
         host_command(&mut host, Action::Advance);
-        assert_eq!(host.campaign.game.current_mission.level_id, 7);
+        assert_eq!(host.campaign.game.current_mission.level_id, 4);
         assert_eq!(host.campaign.game.current_mission.kind, MissionKind::Space);
         assert!(host.campaign.game.ground.is_none());
         assert_eq!(
@@ -1849,13 +1884,13 @@ mod tests {
         campaign.game.current_mission = get_mission(5);
         campaign.game.start_mission();
         let (hp, delay) = {
-            let boss = campaign.game.boss.as_ref().unwrap();
+            let boss = campaign.game.bosses.first().unwrap();
             (boss.max_health, boss.summon_timer)
         };
         campaign.add_guest(GUEST, "Guest");
         campaign.game.prepare_lan_mission();
         campaign.game.start_mission();
-        let boss = campaign.game.boss.as_ref().unwrap();
+        let boss = campaign.game.bosses.first().unwrap();
         assert_eq!(boss.health, hp * 1.5);
         assert_eq!(boss.health, boss.max_health);
         assert_eq!(boss.summon_timer, delay);
@@ -1863,6 +1898,6 @@ mod tests {
             .game
             .current_mission
             .objectives
-            .contains(&MissionObjective::DefeatBoss));
+            .contains(&MissionObjective::DefeatBosses(1)));
     }
 }

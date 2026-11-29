@@ -12,7 +12,7 @@
 
 Flieg die Kampagne dieses 2D-Weltraumshooters allein oder mit Freunden. Spreng Asteroiden, bekämpfe feindliche Patrouillen und sammle Schrott und seltene Metalle, um dein Schiff zwischen den Missionen aufzurüsten. Wähle aus drei Schwierigkeitsgraden.
 
-In Mission 6, **Rostmine**, kämpfst du zu Fuß gegen drei Wellen von Robotern. Die Positionen der Deckungen ändern sich bei jedem Einsatz.
+In den Missionen 3, 6, 9 und jeder weiteren dritten Mission kämpfst du in der **Rostmine** zu Fuß gegen drei Wellen von Robotern. Die Positionen der Deckungen ändern sich bei jedem Einsatz.
 
 ## Herunterladen und spielen
 

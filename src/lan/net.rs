@@ -569,7 +569,8 @@ mod tests {
             &mut boss.health,
             boss.max_health,
         );
-        game.boss = Some(boss);
+        game.bosses.push(boss);
+        game.bosses.push(Boss::new(vec2(1400.0, 100.0), 3.5));
         game.bullets.push(Bullet {
             pos: vec2(400.0, 220.0),
             vel: vec2(20.0, 200.0),
@@ -596,7 +597,9 @@ mod tests {
             received.explosions[0].max_frames,
             game.explosions[0].max_frames
         );
-        let boss = received.boss.unwrap();
+        assert_eq!(received.bosses.len(), 2);
+        assert_eq!(received.bosses[1].pos, game.bosses[1].pos);
+        let boss = &received.bosses[0];
         assert_eq!(boss.phase, BossPhase::Escalated);
         let attack = boss.pending_attack.unwrap();
         assert_eq!(attack.kind, BossAttackKind::Rings);
@@ -604,7 +607,7 @@ mod tests {
         assert!(received.bullets[0].style == BulletStyle::BossMissile);
         assert_eq!(received.bullets[0].vel, game.bullets[0].vel);
         assert_eq!(boss.pending_summon.unwrap().remaining, 0.75);
-        assert_eq!(boss.power_ups.shield.unwrap().hp, 30.0);
+        assert_eq!(boss.power_ups.shield.as_ref().unwrap().hp, 30.0);
     }
 
     #[test]

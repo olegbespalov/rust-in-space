@@ -12,7 +12,7 @@
 
 Fly a 2D space shooter campaign solo or with friends. Break up asteroids, fight enemy patrols, and collect scrap and rare metals to upgrade your ship between missions. Choose one of three difficulty levels.
 
-In mission 6, **Rust Mine**, fight on foot and repel three waves of robots. Cover is rearranged on each deployment.
+Every third mission takes you to **Rust Mine**. Fight on foot and repel three waves of robots. Cover is rearranged on each deployment.
 
 ![Gameplay showing space combat and a firefight in Rust Mine](docs/media/gameplay.gif)
 

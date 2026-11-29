@@ -16,6 +16,7 @@ goal_heavy_ships = Defeat heavy ships
 goal_scrap = Collect scrap
 goal_survive = Survive (sec)
 obj_destroy_boss = Defeat the Dreadnought
+obj_destroy_bosses = Defeat the Dreadnoughts
 press_space = Launch [SPACE]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = Operation: Dust
 mission_kamikaze = Kamikaze Attack
 mission_scrap_yard = Scrap Yard
 mission_dreadnought = Boss: Dreadnought
+mission_dreadnoughts = Bosses: Dreadnoughts
 mission_deep_space = Deep Space sector { $level }
 
 update_check = Check for updates

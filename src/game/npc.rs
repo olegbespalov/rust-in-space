@@ -8,7 +8,7 @@ const GUARDIAN_UNLOCK_LEVEL: u32 = 4;
 const GUARDIAN_VOLLEY_ANGLES: [f32; 5] = [-0.42, -0.21, 0.0, 0.21, 0.42];
 
 pub fn update_enemies(game: &mut Game, dt: f32, now: f64) {
-    if game.boss.is_none() {
+    if game.bosses.is_empty() {
         update_scheduled_enemy_spawn(game, dt, now);
     }
 
@@ -230,7 +230,7 @@ mod tests {
     use crate::systems::get_mission;
 
     fn advance(boss: &mut Boss, enemy_count: usize, dt: f32) -> Option<BossSummon> {
-        advance_boss_encounter(boss, Difficulty::Supernova, enemy_count, dt, || {
+        advance_boss_encounter(boss, Difficulty::Supernova, enemy_count, 0, dt, || {
             (true, 160.0)
         })
     }
@@ -288,7 +288,7 @@ mod tests {
         assert!(advance(&mut boss, 0, 0.75).is_none());
         let first_wave = advance(&mut boss, 0, 0.25).unwrap();
         assert!(first_wave
-            .arrivals(boss.phase)
+            .arrivals(boss.phase, 0, 720.0)
             .eq([(true, 160.0, EnemyType::Regular)]));
         assert_eq!(boss.summon_timer, 5.0);
 
@@ -299,7 +299,7 @@ mod tests {
         assert!(advance(&mut boss, 2, 0.0).is_none());
         assert_eq!(boss.pending_summon.unwrap().remaining, 1.0);
         let second_wave = advance(&mut boss, 2, 1.0).unwrap();
-        assert!(second_wave.arrivals(boss.phase).eq([
+        assert!(second_wave.arrivals(boss.phase, 0, 720.0).eq([
             (true, 160.0, EnemyType::Interceptor),
             (false, 160.0, EnemyType::Kamikaze),
         ]));
@@ -316,6 +316,37 @@ mod tests {
             boss_summon_delay(BossPhase::Escalated, Difficulty::BlackHole),
             4.5 / 1.3 - 1.0
         );
+    }
+
+    #[test]
+    fn paired_reinforcement_warnings_reserve_their_places_in_the_shared_limit() {
+        let mut game = Game::new(vec2(1280.0, 720.0));
+        game.current_mission = get_mission(14);
+        game.start_mission();
+        for boss in &mut game.bosses {
+            boss.phase = BossPhase::Escalated;
+            boss.health = boss.max_health * BOSS_ESCALATION_HEALTH_RATIO;
+            boss.summon_timer = 0.0;
+        }
+        game.enemy_ships.push(EnemyShip::new_at_side(
+            true,
+            360.0,
+            EnemyType::Regular,
+            game.bounds.x,
+        ));
+
+        update_boss_encounters(&mut game, 0.0);
+        assert!(game.bosses[0].pending_summon.is_some());
+        assert!(game.bosses[1].pending_summon.is_none());
+        update_boss_encounters(&mut game, BOSS_SUMMON_WARNING_DURATION);
+        assert_eq!(game.enemy_ships.len(), 5);
+        assert!(game.bosses[1].pending_summon.is_none());
+
+        game.enemy_ships.remove(0);
+        update_boss_encounters(&mut game, 0.0);
+        assert!(game.bosses[1].pending_summon.is_some());
+        update_boss_encounters(&mut game, BOSS_SUMMON_WARNING_DURATION);
+        assert_eq!(game.enemy_ships.len(), 8);
     }
 
     #[test]
@@ -513,47 +544,46 @@ fn keep_enemy_in_bounds(e: &mut EnemyShip, bounds: Vec2) {
     }
 }
 
-pub fn update_boss(game: &mut Game, dt: f32) {
-    let Some(boss) = game.boss.as_mut() else {
-        return;
-    };
-    boss.power_ups.tick(dt);
-    if advance_boss_shield(boss, dt) {
-        game.audio_cues.push(crate::audio::AudioCue::ShieldOn);
-    }
-    if boss.pending_attack.is_none() && boss.rings_left == 0 {
-        boss.pos += boss.vel * dt;
-    }
-    keep_boss_in_bounds(boss, game.bounds);
-    let aim = nearest_pilot(&game.pilots, boss.pos, |pilot| !pilot.ship.is_invisible())
-        .and_then(|slot| game.pilots[slot].as_ref())
-        .map(|pilot| {
-            let offset = pilot.ship.pos - boss.pos;
-            offset.y.atan2(offset.x)
-        });
-    let Some((kind, ring)) = advance_boss_weapons(boss, aim, dt) else {
-        return;
-    };
+pub fn update_bosses(game: &mut Game, dt: f32) {
+    for boss in &mut game.bosses {
+        boss.power_ups.tick(dt);
+        if advance_boss_shield(boss, dt) {
+            game.audio_cues.push(crate::audio::AudioCue::ShieldOn);
+        }
+        if boss.pending_attack.is_none() && boss.rings_left == 0 {
+            boss.pos += boss.vel * dt;
+        }
+        keep_boss_in_bounds(boss, game.bounds);
+        let aim = nearest_pilot(&game.pilots, boss.pos, |pilot| !pilot.ship.is_invisible())
+            .and_then(|slot| game.pilots[slot].as_ref())
+            .map(|pilot| {
+                let offset = pilot.ship.pos - boss.pos;
+                offset.y.atan2(offset.x)
+            });
+        let Some((kind, ring)) = advance_boss_weapons(boss, aim, dt) else {
+            continue;
+        };
 
-    game.audio_cues.push(crate::audio::AudioCue::EnemyShot);
-    game.bullets
-        .extend(boss.attack_paths(kind, ring).map(|(pos, direction)| {
-            let missile = kind == BossAttackKind::Missiles;
-            let (speed, damage) = if missile {
-                (BOSS_MISSILE_SPEED, BOSS_MISSILE_DAMAGE)
-            } else {
-                (BOSS_BULLET_SPEED, BOSS_BULLET_DAMAGE)
-            };
-            let mut bullet = enemy_bullet(pos, direction * speed, damage, &boss.power_ups);
-            bullet.style = if missile {
-                bullet.homing = true;
-                bullet.radius *= 1.25;
-                BulletStyle::BossMissile
-            } else {
-                BulletStyle::Boss
-            };
-            bullet
-        }));
+        game.audio_cues.push(crate::audio::AudioCue::EnemyShot);
+        game.bullets
+            .extend(boss.attack_paths(kind, ring).map(|(pos, direction)| {
+                let missile = kind == BossAttackKind::Missiles;
+                let (speed, damage) = if missile {
+                    (BOSS_MISSILE_SPEED, BOSS_MISSILE_DAMAGE)
+                } else {
+                    (BOSS_BULLET_SPEED, BOSS_BULLET_DAMAGE)
+                };
+                let mut bullet = enemy_bullet(pos, direction * speed, damage, &boss.power_ups);
+                bullet.style = if missile {
+                    bullet.homing = true;
+                    bullet.radius *= 1.25;
+                    BulletStyle::BossMissile
+                } else {
+                    BulletStyle::Boss
+                };
+                bullet
+            }));
+    }
 }
 
 fn advance_boss_shield(boss: &mut Boss, dt: f32) -> bool {
@@ -661,21 +691,39 @@ impl BossPhase {
             Self::Escalated => &[EnemyType::Interceptor, EnemyType::Kamikaze],
         }
     }
+
+    fn summon_size(self, extra_reinforcements: usize) -> usize {
+        self.summon_types().len() + extra_reinforcements
+    }
 }
 
 impl BossSummon {
-    pub fn arrivals(self, phase: BossPhase) -> impl Iterator<Item = (bool, f32, EnemyType)> {
+    pub fn arrivals(
+        self,
+        phase: BossPhase,
+        extra_reinforcements: usize,
+        field_height: f32,
+    ) -> impl Iterator<Item = (bool, f32, EnemyType)> {
+        const REINFORCEMENT_SPACING: f32 = 52.0;
+        let step = if self.y < field_height / 2.0 {
+            REINFORCEMENT_SPACING
+        } else {
+            -REINFORCEMENT_SPACING
+        };
         phase
             .summon_types()
             .iter()
+            .cycle()
+            .take(phase.summon_size(extra_reinforcements))
             .enumerate()
             .map(move |(index, &enemy_type)| {
-                let from_left = if index == 0 {
+                let from_left = if index % 2 == 0 {
                     self.from_left
                 } else {
                     !self.from_left
                 };
-                (from_left, self.y, enemy_type)
+                let y = (self.y + (index / 2) as f32 * step).clamp(0.0, field_height);
+                (from_left, y, enemy_type)
             })
     }
 }
@@ -689,11 +737,15 @@ pub(super) fn boss_summon_delay(phase: BossPhase, difficulty: Difficulty) -> f32
     interval / difficulty.spawn_rate_mult() - BOSS_SUMMON_WARNING_DURATION
 }
 
-pub fn update_boss_encounter(game: &mut Game, dt: f32) {
-    let Some(boss) = game.boss.as_mut() else {
-        return;
-    };
-    let wave = advance_boss_encounter(boss, game.difficulty, game.enemy_ships.len(), dt, || {
+pub fn update_boss_encounters(game: &mut Game, dt: f32) {
+    let extra = game.current_mission.extra_boss_reinforcements();
+    let mut reserved: usize = game
+        .bosses
+        .iter()
+        .filter(|boss| boss.pending_summon.is_some())
+        .map(|boss| boss.phase.summon_size(extra))
+        .sum();
+    let choose_entry = || {
         use macroquad::rand::gen_range;
         let height = game.bounds.y;
         let margin = 50.0_f32.min(height / 2.0);
@@ -703,12 +755,30 @@ pub fn update_boss_encounter(game: &mut Game, dt: f32) {
             height / 2.0
         };
         (gen_range(0, 2) == 0, y)
-    });
-    if let Some(wave) = wave {
-        game.enemy_ships
-            .extend(wave.arrivals(boss.phase).map(|(from_left, y, enemy_type)| {
-                EnemyShip::new_at_side(from_left, y, enemy_type, game.bounds.x)
-            }));
+    };
+    for boss in &mut game.bosses {
+        // Warnings reserve room in the shared enemy limit until their ships arrive.
+        if boss.pending_summon.is_some() {
+            reserved -= boss.phase.summon_size(extra);
+        }
+        let wave = advance_boss_encounter(
+            boss,
+            game.difficulty,
+            game.enemy_ships.len() + reserved,
+            extra,
+            dt,
+            choose_entry,
+        );
+        if let Some(wave) = wave {
+            game.enemy_ships
+                .extend(wave.arrivals(boss.phase, extra, game.bounds.y).map(
+                    |(from_left, y, enemy_type)| {
+                        EnemyShip::new_at_side(from_left, y, enemy_type, game.bounds.x)
+                    },
+                ));
+        } else if boss.pending_summon.is_some() {
+            reserved += boss.phase.summon_size(extra);
+        }
     }
 }
 
@@ -716,6 +786,7 @@ fn advance_boss_encounter(
     boss: &mut Boss,
     difficulty: Difficulty,
     enemy_count: usize,
+    extra_reinforcements: usize,
     dt: f32,
     choose_entry: impl FnOnce() -> (bool, f32),
 ) -> Option<BossSummon> {
@@ -757,8 +828,9 @@ fn advance_boss_encounter(
         }
     } else {
         boss.summon_timer = (boss.summon_timer - dt).max(0.0);
+        let limit = BOSS_REINFORCEMENT_LIMIT + 2 * extra_reinforcements;
         if boss.summon_timer == 0.0
-            && enemy_count + boss.phase.summon_types().len() <= BOSS_REINFORCEMENT_LIMIT
+            && enemy_count + boss.phase.summon_size(extra_reinforcements) <= limit
         {
             let (from_left, y) = choose_entry();
             boss.pending_summon = Some(BossSummon {
@@ -772,8 +844,18 @@ fn advance_boss_encounter(
 }
 
 fn keep_boss_in_bounds(boss: &mut Boss, bounds: Vec2) {
-    let margin = Vec2::splat(BOSS_SIZE * 0.6).min(bounds / 2.0);
-    let max = vec2(bounds.x - margin.x, (bounds.y * 0.52).max(margin.y));
+    let mut margin = Vec2::splat(BOSS_SIZE * 0.6).min(bounds / 2.0);
+    let mut max = vec2(bounds.x - margin.x, (bounds.y * 0.52).max(margin.y));
+    if let Some(left) = boss.patrol_in_left_half {
+        let inset = (BOSS_SIZE / 2.0).min(bounds.x / 4.0);
+        if left {
+            margin.x = margin.x.min(bounds.x / 4.0);
+            max.x = bounds.x / 2.0 - inset;
+        } else {
+            margin.x = bounds.x / 2.0 + inset;
+            max.x = max.x.max(3.0 * bounds.x / 4.0);
+        }
+    }
     let clamped = boss.pos.clamp(margin, max);
     if boss.pos.x != clamped.x {
         boss.vel.x = boss.vel.x.copysign(clamped.x - boss.pos.x);

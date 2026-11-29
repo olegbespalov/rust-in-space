@@ -16,6 +16,7 @@ goal_heavy_ships = Schwere Schiffe zerstören
 goal_scrap = Schrott sammeln
 goal_survive = Überleben (Sek.)
 obj_destroy_boss = Den Dreadnought besiegen
+obj_destroy_bosses = Die Dreadnoughts besiegen
 press_space = Starten [LEERTASTE]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = Operation: Staub
 mission_kamikaze = Kamikaze-Angriff
 mission_scrap_yard = Schrottplatz
 mission_dreadnought = Boss: Dreadnought
+mission_dreadnoughts = Bosse: Dreadnoughts
 mission_deep_space = Tiefraumsektor { $level }
 
 update_check = Nach Updates suchen

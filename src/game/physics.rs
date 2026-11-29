@@ -76,7 +76,7 @@ pub fn update_physics(game: &mut Game, dt: f32) {
                         .filter(|enemy| !enemy.power_ups.is_invisible())
                         .map(|enemy| enemy.pos)
                         .chain(
-                            game.boss
+                            game.bosses
                                 .iter()
                                 .filter(|boss| !boss.power_ups.is_invisible())
                                 .map(|boss| boss.pos),
@@ -191,7 +191,7 @@ pub fn update_loot(game: &mut Game, dt: f32) {
             );
             return false;
         }
-        !enemy_picks_up(item, &mut game.enemy_ships, game.boss.as_mut())
+        !enemy_picks_up(item, &mut game.enemy_ships, &mut game.bosses)
     });
     // A mystery box can destroy its collector. Resolve those deaths before collisions.
     game.enemy_ships.retain(|enemy| {
@@ -203,11 +203,7 @@ pub fn update_loot(game: &mut Game, dt: f32) {
         game.audio_cues.push(AudioCue::ExplosionBig);
         false
     });
-    if let Some(boss) = &game.boss {
-        if boss.health <= 0.0 {
-            finish_boss_defeat(game, boss.pos, boss.max_health);
-        }
-    }
+    resolve_boss_defeats(game);
 }
 
 fn apply_pickup(
@@ -258,7 +254,7 @@ fn apply_pickup(
     }
 }
 
-fn enemy_picks_up(item: &LootItem, enemies: &mut [EnemyShip], boss: Option<&mut Boss>) -> bool {
+fn enemy_picks_up(item: &LootItem, enemies: &mut [EnemyShip], bosses: &mut [Boss]) -> bool {
     if let Some(enemy) = enemies.iter_mut().find(|enemy| {
         enemy.health > 0.0
             && item.pos.distance(enemy.pos)
@@ -270,12 +266,12 @@ fn enemy_picks_up(item: &LootItem, enemies: &mut [EnemyShip], boss: Option<&mut 
         return true;
     }
 
-    if let Some(boss) = boss {
-        if boss.health > 0.0 && item.pos.distance(boss.pos) < item.radius + BOSS_HITBOX_RADIUS {
-            boss.power_ups
-                .pick_up(&item.item_type, &mut boss.health, boss.max_health);
-            return true;
-        }
+    if let Some(boss) = bosses.iter_mut().find(|boss| {
+        boss.health > 0.0 && item.pos.distance(boss.pos) < item.radius + BOSS_HITBOX_RADIUS
+    }) {
+        boss.power_ups
+            .pick_up(&item.item_type, &mut boss.health, boss.max_health);
+        return true;
     }
 
     false
@@ -391,7 +387,6 @@ fn drop_small_enemy_loot(items: &mut Vec<LootItem>, pos: Vec2, difficulty: Diffi
 
 fn handle_player_bullet_collisions(game: &mut Game, dt: f32) {
     let mut new_asteroids = Vec::new();
-    let mut boss_died_at: Option<(Vec2, f32)> = None;
 
     game.bullets.retain(|b| {
         if b.style != BulletStyle::Player {
@@ -469,9 +464,8 @@ fn handle_player_bullet_collisions(game: &mut Game, dt: f32) {
             }
         }
 
-        // Boss
         if !hit {
-            if let Some(ref mut boss) = game.boss {
+            for boss in game.bosses.iter_mut().filter(|boss| boss.health > 0.0) {
                 let shielded = boss.power_ups.shield.is_some();
                 if let Some(impact) = projectile_impact(
                     b,
@@ -486,11 +480,8 @@ fn handle_player_bullet_collisions(game: &mut Game, dt: f32) {
                         game.audio_cues.push(AudioCue::ShieldHit);
                     }
                     points += effective_damage(b.damage, boss.health, &boss.power_ups);
-                    let pos = boss.pos;
-                    let max_health = boss.max_health;
-                    if boss.take_damage(b.damage) {
-                        boss_died_at = Some((pos, max_health));
-                    }
+                    boss.take_damage(b.damage);
+                    break;
                 }
             }
         }
@@ -501,9 +492,7 @@ fn handle_player_bullet_collisions(game: &mut Game, dt: f32) {
         !hit
     });
 
-    if let Some((pos, max_health)) = boss_died_at {
-        finish_boss_defeat(game, pos, max_health);
-    }
+    resolve_boss_defeats(game);
     game.asteroids.extend(new_asteroids);
 }
 
@@ -511,15 +500,20 @@ fn effective_damage(damage: f32, health: f32, power_ups: &EnemyPowerUps) -> f32 
     damage.min(health.max(0.0) + power_ups.shield.as_ref().map_or(0.0, |shield| shield.hp))
 }
 
-fn finish_boss_defeat(game: &mut Game, pos: Vec2, max_health: f32) {
-    game.boss = None;
-    game.mission_progress.boss_defeated = true;
-    game.score += (max_health as u32) * SCORE_PER_ENEMY_HP;
-    game.explosions.push(Explosion::new(pos, 0.8));
-    game.audio_cues.push(AudioCue::ExplosionBig);
-    if let Some(loot) = generate_loot(pos, LootSource::EnemyBoss, game.difficulty) {
-        game.loot_items.push(loot);
-    }
+fn resolve_boss_defeats(game: &mut Game) {
+    game.bosses.retain(|boss| {
+        if boss.health > 0.0 {
+            return true;
+        }
+        game.mission_progress.bosses_defeated += 1;
+        game.score += (boss.max_health as u32) * SCORE_PER_ENEMY_HP;
+        game.explosions.push(Explosion::new(boss.pos, 0.8));
+        game.audio_cues.push(AudioCue::ExplosionBig);
+        if let Some(loot) = generate_loot(boss.pos, LootSource::EnemyBoss, game.difficulty) {
+            game.loot_items.push(loot);
+        }
+        false
+    });
 }
 
 fn collision_pilot(
@@ -814,7 +808,7 @@ mod tests {
         }
         let targets = [(enemy.pos, 93.0), (boss.pos, 203.0)];
         game.enemy_ships.push(enemy);
-        game.boss = Some(boss);
+        game.bosses.push(boss);
 
         for (center, rim) in targets {
             game.bullets.push(Bullet {
@@ -834,7 +828,7 @@ mod tests {
 
         assert!(game.bullets.is_empty());
         let enemy = &game.enemy_ships[0];
-        let boss = game.boss.as_ref().unwrap();
+        let boss = game.bosses.first().unwrap();
         assert_eq!(enemy.health, enemy.max_health);
         assert_eq!(boss.health, boss.max_health);
         for power_ups in [&enemy.power_ups, &boss.power_ups] {
@@ -929,10 +923,10 @@ mod tests {
             power_ups: EnemyPowerUps::default(),
         }];
         let mut item = spawn_loot(Vec2::ZERO, LootType::Shield(ShieldKind::Golden, 40), 15.0);
-        assert!(!enemy_picks_up(&item, &mut enemies, None));
+        assert!(!enemy_picks_up(&item, &mut enemies, &mut []));
 
         item.pos = enemies[0].pos;
-        assert!(enemy_picks_up(&item, &mut enemies, None));
+        assert!(enemy_picks_up(&item, &mut enemies, &mut []));
         let enemy = &mut enemies[0];
         assert!(!enemy.take_damage(15.0));
         assert_eq!(enemy.health, 24.0);

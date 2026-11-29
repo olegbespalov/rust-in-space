@@ -302,11 +302,15 @@ fn draw_enemy(enemy: &EnemyShip, field_width: f32, res: &Resources) {
 const BOSS_HP_BAR_HEIGHT: f32 = 10.0;
 const BOSS_HP_BAR_GAP: f32 = 8.0;
 
-fn draw_boss(boss: &Boss, field_width: f32, res: &Resources) {
+fn draw_boss(boss: &Boss, field_width: f32, health_bar_below: bool, res: &Resources) {
     let size = BOSS_SIZE;
     let bar_width = size;
     let bar_left = health_bar_left(boss.pos.x, bar_width, field_width);
-    let bar_top = health_bar_top(boss.pos.y, size / 2.0, BOSS_HP_BAR_GAP, BOSS_HP_BAR_HEIGHT);
+    let bar_top = if health_bar_below {
+        boss.pos.y + size / 2.0 + BOSS_HP_BAR_GAP
+    } else {
+        health_bar_top(boss.pos.y, size / 2.0, BOSS_HP_BAR_GAP, BOSS_HP_BAR_HEIGHT)
+    };
 
     let tint = if boss.power_ups.is_invisible() {
         INVISIBLE_TINT
@@ -672,14 +676,15 @@ pub fn render_battle_world(game: &Game, lan: Option<LanView<'_>>, resources: &Re
         draw_enemy(e, bounds.x, resources);
     }
 
-    if let Some(boss) = game
-        .boss
-        .as_ref()
+    let health_bar_below = game.current_mission.dreadnought_count() > 1;
+    for boss in game
+        .bosses
+        .iter()
         .filter(|boss| visible(boss.pos, BOSS_SIZE))
     {
-        draw_boss(boss, bounds.x, resources);
+        draw_boss(boss, bounds.x, health_bar_below, resources);
     }
-    if let Some(boss) = &game.boss {
+    for boss in &game.bosses {
         draw_boss_attack(boss);
     }
 
@@ -788,7 +793,7 @@ pub fn render_battle_hud(game: &Game, lan: Option<LanView<'_>>, resources: &Reso
     for &objective in &game.current_mission.objectives {
         let complete = game.mission_progress.meets(objective);
         let status = match objective {
-            MissionObjective::DefeatBoss => match &game.boss {
+            MissionObjective::DefeatBosses(1) => match game.bosses.first() {
                 Some(boss) => {
                     format!(
                         "{} {:.0}/{:.0} · {} {}/{}",
@@ -821,13 +826,15 @@ pub fn render_battle_hud(game: &Game, lan: Option<LanView<'_>>, resources: &Reso
 
     let origin_y = lan.map_or(0.0, |view| view.area.y);
     let world = lan.map_or(game, |view| view.world);
-    if let Some(boss) = &world.boss {
+    let extra = world.current_mission.extra_boss_reinforcements();
+    for boss in &world.bosses {
         if let Some(wave) = boss.pending_summon {
-            for (from_left, y, _) in wave.arrivals(boss.phase) {
+            for (from_left, y, _) in wave.arrivals(boss.phase, extra, world.bounds.y) {
                 draw_enemy_direction_hint(from_left, y - origin_y, -wave.remaining, bounds);
             }
         }
-    } else if game.difficulty == Difficulty::Nebula {
+    }
+    if world.bosses.is_empty() && game.difficulty == Difficulty::Nebula {
         if let Some((from_left, spawn_y, _)) = world.pending_enemy_hint {
             draw_enemy_direction_hint(from_left, spawn_y - origin_y, get_time() as f32, bounds);
         }
@@ -872,9 +879,9 @@ fn draw_lan_minimap(game: &Game, view: LanView<'_>, anchor: Vec2, res: &Resource
             dot(enemy.pos, 2.0, RED);
         }
     }
-    if let Some(boss) = game
-        .boss
-        .as_ref()
+    for boss in game
+        .bosses
+        .iter()
         .filter(|boss| !boss.power_ups.is_invisible())
     {
         dot(boss.pos, 3.5, RED);
@@ -1509,7 +1516,8 @@ fn objective_label(objective: MissionObjective) -> &'static str {
         MissionObjective::DefeatHeavyShips(_) => "goal_heavy_ships",
         MissionObjective::CollectScrap(_) => "goal_scrap",
         MissionObjective::Survive(_) => "goal_survive",
-        MissionObjective::DefeatBoss => "obj_destroy_boss",
+        MissionObjective::DefeatBosses(1) => "obj_destroy_boss",
+        MissionObjective::DefeatBosses(_) => "obj_destroy_bosses",
         MissionObjective::DefeatGroundWaves(_) => "goal_ground_waves",
     }
 }
@@ -1566,7 +1574,7 @@ pub fn render_briefing(
 
     for (row, &objective) in mission.objectives.iter().enumerate() {
         let label = res.lang.t(objective_label(objective));
-        let text = if objective == MissionObjective::DefeatBoss {
+        let text = if objective == MissionObjective::DefeatBosses(1) {
             label.to_string()
         } else {
             format!("{label}  {}", objective.target())
@@ -1618,12 +1626,28 @@ pub fn render_briefing(
         }
     } else {
         draw_briefing_fleet(ships, fleet.center() + vec2(0.0, 22.0 * scale), scale, res);
-        draw_briefing_threats(
-            mission.level_id,
-            threats.center() + vec2(0.0, 12.0 * scale),
-            scale,
-            res,
-        );
+        let center = threats.center() + vec2(0.0, 12.0 * scale);
+        let boss_count = mission.dreadnought_count();
+        if boss_count > 0 {
+            let size = if boss_count == 1 { 206.0 } else { 174.0 };
+            for index in 0..boss_count {
+                let offset = (index as f32 - (boss_count - 1) as f32 / 2.0) * 200.0 * scale;
+                let pos = center + vec2(offset, 0.0);
+                let size = size * scale;
+                draw_texture_ex(
+                    &res.boss_dreadnought,
+                    pos.x - size / 2.0,
+                    pos.y - size / 2.0,
+                    BLACK,
+                    DrawTextureParams {
+                        dest_size: Some(Vec2::splat(size)),
+                        ..Default::default()
+                    },
+                );
+            }
+        } else {
+            draw_briefing_threats(mission.level_id, center, scale, res);
+        }
     }
 
     match action {
@@ -1907,11 +1931,15 @@ fn mission_title<'a>(mission: &Mission, res: &'a Resources) -> Cow<'a, str> {
     if mission.kind == MissionKind::Ground {
         return res.lang.t("mission_rust_mine");
     }
+    match mission.dreadnought_count() {
+        0 => {}
+        1 => return res.lang.t("mission_dreadnought"),
+        _ => return res.lang.t("mission_dreadnoughts"),
+    }
     match mission.level_id {
         1 => res.lang.t("mission_dust"),
         2 => res.lang.t("mission_kamikaze"),
         4 => res.lang.t("mission_scrap_yard"),
-        5 => res.lang.t("mission_dreadnought"),
         level => level_label("mission_deep_space", level, res),
     }
 }

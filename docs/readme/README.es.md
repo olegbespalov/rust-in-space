@@ -12,7 +12,7 @@
 
 Juega la campaña de este juego de acción espacial en 2D en solitario o con amigos. Haz pedazos los asteroides, combate contra patrullas enemigas y recoge chatarra y metales raros para mejorar tu nave entre misiones. Elige entre tres niveles de dificultad.
 
-En la misión 6, **Mina oxidada**, combate a pie y repele tres oleadas de robots. Las coberturas cambian de sitio en cada despliegue.
+En las misiones 3, 6, 9 y cada tres misiones a partir de ahí, despliega en la **Mina oxidada** y combate a pie y repele tres oleadas de robots. Las coberturas cambian de sitio en cada despliegue.
 
 ## Descargar y jugar
 

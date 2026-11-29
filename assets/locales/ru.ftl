@@ -16,6 +16,7 @@ goal_heavy_ships = Уничтожить тяжёлые корабли
 goal_scrap = Собрать лом
 goal_survive = Продержаться (сек)
 obj_destroy_boss = Уничтожить Дредноут
+obj_destroy_bosses = Уничтожить Дредноуты
 press_space = Запустить [ПРОБЕЛ]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = Операция «Пыль»
 mission_kamikaze = Нападение камикадзе
 mission_scrap_yard = Свалка
 mission_dreadnought = Босс: Дредноут
+mission_dreadnoughts = Боссы: Дредноуты
 mission_deep_space = Сектор дальнего космоса { $level }
 
 update_check = Проверить обновления

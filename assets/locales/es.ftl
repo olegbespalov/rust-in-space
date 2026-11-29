@@ -16,6 +16,7 @@ goal_heavy_ships = Destruye naves pesadas
 goal_scrap = Recoge chatarra
 goal_survive = Sobrevive (s)
 obj_destroy_boss = Derrota al Acorazado
+obj_destroy_bosses = Derrota a los Acorazados
 press_space = Despegar [ESPACIO]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = Operación Polvo
 mission_kamikaze = Ataque kamikaze
 mission_scrap_yard = Desguace
 mission_dreadnought = Jefe: Acorazado
+mission_dreadnoughts = Jefes: Acorazados
 mission_deep_space = Sector { $level } del espacio profundo
 
 update_check = Buscar actualizaciones

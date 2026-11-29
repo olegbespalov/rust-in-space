@@ -115,7 +115,7 @@ pub struct MissionProgress {
     pub asteroids_destroyed: u32,
     pub scrap_collected: u32,
     pub elapsed_seconds: f64,
-    pub boss_defeated: bool,
+    pub bosses_defeated: u32,
     pub waves_cleared: u32,
     interceptors_defeated: u32,
     heavy_ships_defeated: u32,
@@ -139,7 +139,7 @@ impl MissionProgress {
             MissionObjective::DefeatHeavyShips(_) => self.heavy_ships_defeated,
             MissionObjective::CollectScrap(_) => self.scrap_collected,
             MissionObjective::Survive(_) => self.elapsed_seconds as u32,
-            MissionObjective::DefeatBoss => u32::from(self.boss_defeated),
+            MissionObjective::DefeatBosses(_) => self.bosses_defeated,
             MissionObjective::DefeatGroundWaves(_) => self.waves_cleared,
         }
     }
@@ -178,7 +178,7 @@ pub struct Game {
     enemy_hint_delay: f64,
     pub difficulty: Difficulty,
     pub pending_enemy_hint: Option<(bool, f32, f64)>,
-    pub boss: Option<Boss>,
+    pub bosses: Vec<Boss>,
     pub ground: Option<ground::GroundBattle>,
     #[serde(skip)]
     pub audio_cues: Vec<AudioCue>,
@@ -210,7 +210,7 @@ impl Game {
             enemy_hint_delay: ENEMY_HINT_DELAY,
             difficulty: Difficulty::Supernova,
             pending_enemy_hint: None,
-            boss: None,
+            bosses: Vec::new(),
             ground: None,
             audio_cues: Vec::new(),
         }
@@ -243,11 +243,11 @@ impl Game {
         self.bullets.clear();
         self.enemy_ships.clear();
         self.loot_items.clear();
+        self.bosses.clear();
         self.mission_progress = MissionProgress::default();
         if self.current_mission.kind == MissionKind::Ground {
             self.asteroids.clear();
             self.explosions.clear();
-            self.boss = None;
             self.pending_enemy_hint = None;
             for pilot in self.pilots.iter_mut().flatten() {
                 pilot.mission_points = 0.0;
@@ -259,21 +259,27 @@ impl Game {
         }
         self.ground = None;
         let cooperative = self.pilot_count() > 1;
-        self.boss = self
-            .current_mission
-            .objectives
-            .contains(&MissionObjective::DefeatBoss)
-            .then(|| {
-                let mut boss = Boss::new(
-                    vec2(self.bounds.x / 2.0, BOSS_SIZE / 2.0),
-                    npc::boss_summon_delay(BossPhase::Opening, self.difficulty),
-                );
-                if cooperative {
-                    boss.max_health *= 1.5;
-                    boss.health = boss.max_health;
+        let boss_count = self.current_mission.dreadnought_count();
+        for index in 0..boss_count {
+            let x = self.bounds.x * (index as f32 + 0.5) / boss_count as f32;
+            let mut boss = Boss::new(
+                vec2(x, BOSS_SIZE / 2.0),
+                npc::boss_summon_delay(BossPhase::Opening, self.difficulty),
+            );
+            if boss_count == 2 {
+                boss.patrol_in_left_half = Some(index == 0);
+                if index == 1 {
+                    const SECOND_BOSS_DELAY: f32 = 1.5;
+                    boss.shoot_timer += SECOND_BOSS_DELAY;
+                    boss.summon_timer += SECOND_BOSS_DELAY;
                 }
-                boss
-            });
+            }
+            if cooperative {
+                boss.max_health *= 1.5;
+                boss.health = boss.max_health;
+            }
+            self.bosses.push(boss);
+        }
         self.enemy_spawn_timer = self.current_mission.enemy_spawn_interval;
         self.enemy_spawn_count = 0;
         self.enemy_hint_delay = if cooperative {
@@ -354,7 +360,7 @@ impl Game {
         physics::update_timers(self, dt);
         player::update_pilots(self, inputs, dt);
         npc::update_enemies(self, dt, now);
-        npc::update_boss(self, dt);
+        npc::update_bosses(self, dt);
         physics::update_loot(self, dt);
         if self.has_survivors() {
             physics::update_physics(self, dt);
@@ -363,7 +369,7 @@ impl Game {
         if !self.has_survivors() {
             return BattleOutcome::Defeat;
         }
-        npc::update_boss_encounter(self, dt);
+        npc::update_boss_encounters(self, dt);
 
         if self.mission_progress.completes(&self.current_mission) {
             BattleOutcome::Success
@@ -439,7 +445,7 @@ fn lan_mission(mut mission: Mission, cooperative: bool) -> Mission {
                 DefeatInterceptors(n) => DefeatInterceptors(scale(n)),
                 DefeatHeavyShips(n) => DefeatHeavyShips(scale(n)),
                 CollectScrap(n) => CollectScrap(scale(n)),
-                Survive(_) | DefeatBoss | DefeatGroundWaves(_) => *objective,
+                Survive(_) | DefeatBosses(_) | DefeatGroundWaves(_) => *objective,
             };
         }
         mission.asteroid_count = mission
@@ -600,7 +606,7 @@ mod tests {
                 }
 
                 // Cover the handcrafted space missions and every generated objective set.
-                for level in 1..=9 {
+                for level in 1..=15 {
                     if game.current_mission.kind == MissionKind::Ground {
                         game.next_mission();
                         continue;
@@ -629,7 +635,7 @@ mod tests {
                         for enemy in &mut game.enemy_ships {
                             enemy.health = 0.0;
                         }
-                        if let Some(boss) = &mut game.boss {
+                        for boss in &mut game.bosses {
                             boss.health = 0.0;
                         }
                         for asteroid in &mut game.asteroids {
@@ -697,7 +703,7 @@ mod tests {
                 DefeatHeavyShips(1),
                 CollectScrap(35),
                 Survive(60),
-                DefeatBoss,
+                DefeatBosses(2),
             ],
             enemy_spawn_interval: 5.0,
             asteroid_count: 9,
@@ -708,9 +714,9 @@ mod tests {
                 .iter()
                 .map(|objective| objective.target())
                 .collect::<Vec<_>>(),
-            vec![12, 5, 8, 2, 53, 60, 1]
+            vec![12, 5, 8, 2, 53, 60, 2]
         );
-        assert!(coop.objectives.contains(&DefeatBoss));
+        assert!(coop.objectives.contains(&DefeatBosses(2)));
         assert_eq!(coop.asteroid_count, 14);
         assert_eq!(coop.enemy_spawn_interval, 4.0);
         let solo = lan_mission(base, false);
@@ -722,7 +728,7 @@ mod tests {
     fn ground_mission_clears_three_waves_and_returns_to_the_same_ship() {
         let mut game = Game::new(ground::FIELD);
         game.set_pilot(0, ShipKind::Delta);
-        game.current_mission = get_mission(5);
+        game.current_mission = get_mission(2);
         game.solo_pilot_mut().ship.rare_metal = 62;
         assert!(matches!(
             game.solo_pilot_mut().buy_upgrade(UpgradeId::WeaponTuning),
@@ -732,7 +738,7 @@ mod tests {
 
         game.next_mission();
         game.start_mission();
-        assert_eq!(game.current_mission.level_id, 6);
+        assert_eq!(game.current_mission.level_id, 3);
         assert_eq!(game.ground.as_ref().unwrap().remaining, 8);
         assert!(game.asteroids.is_empty());
         let dt = 1.0 / 60.0;
@@ -786,7 +792,7 @@ mod tests {
         assert!(matches!(outcome, BattleOutcome::Success));
         game.next_mission();
         game.start_mission();
-        assert_eq!(game.current_mission.level_id, 7);
+        assert_eq!(game.current_mission.level_id, 4);
         assert!(game.ground.is_none());
         assert_eq!(game.solo_pilot().ship.kind, ShipKind::Delta);
         assert_eq!(
@@ -839,7 +845,7 @@ mod tests {
     fn dreadnought_and_salvage_each_require_two_objectives() {
         let boss_mission = get_mission(5);
         let mut progress = MissionProgress {
-            boss_defeated: true,
+            bosses_defeated: 1,
             ..Default::default()
         };
         assert!(!progress.completes(&boss_mission));
@@ -848,9 +854,9 @@ mod tests {
         }
         assert!(progress.completes(&boss_mission));
 
-        progress.boss_defeated = false;
+        progress.bosses_defeated = 0;
         assert!(!progress.completes(&boss_mission));
-        progress.boss_defeated = true;
+        progress.bosses_defeated = 1;
         assert!(progress.completes(&boss_mission));
 
         let mut progress = MissionProgress {
@@ -872,7 +878,7 @@ mod tests {
         for level in 1..5 {
             assert_eq!(game.current_mission.level_id, level);
             game.start_mission();
-            assert!(game.boss.is_none(), "mission {level}");
+            assert!(game.bosses.is_empty(), "mission {level}");
             game.next_mission();
         }
         assert_eq!(game.current_mission.level_id, 5);
@@ -882,7 +888,7 @@ mod tests {
                 .record_enemy_defeat(EnemyType::Regular);
         }
 
-        let boss = game.boss.as_mut().unwrap();
+        let boss = game.bosses.first_mut().unwrap();
         boss.health = 1.0;
         let pos = boss.pos + vec2(80.0, 24.0);
         game.bullets.push(Bullet {
@@ -898,7 +904,7 @@ mod tests {
 
         let outcome = game.step([PilotInput::default(); MAX_PILOTS], bounds, 0.0, 0.0);
         assert!(matches!(outcome, BattleOutcome::Success));
-        assert!(game.boss.is_none());
+        assert!(game.bosses.is_empty());
         assert_eq!(game.score, BOSS_MAX_HEALTH as u32 * SCORE_PER_ENEMY_HP);
         assert_eq!(game.solo_pilot().mission_points(), 1);
         assert!(matches!(
@@ -909,7 +915,87 @@ mod tests {
         game.next_mission();
         assert_eq!(game.current_mission.level_id, 6);
         game.start_mission();
-        assert!(game.boss.is_none());
+        assert!(game.bosses.is_empty());
         assert_eq!(game.solo_pilot().mission_points(), 0);
+    }
+
+    #[test]
+    fn campaign_repeats_ground_missions_and_escalates_dreadnought_encounters() {
+        let mut game = Game::new(vec2(1280.0, 720.0));
+        for level in 1..=18 {
+            game.start_mission();
+            assert_eq!(game.current_mission.level_id, level);
+            assert_eq!(
+                game.ground.is_some(),
+                [3, 6, 9, 12, 15, 18].contains(&level)
+            );
+            assert_eq!(
+                game.bosses.len(),
+                match level {
+                    5 => 1,
+                    8 | 11 | 14 | 17 => 2,
+                    _ => 0,
+                },
+                "mission {level}"
+            );
+            if !game.bosses.is_empty() {
+                assert_eq!(
+                    game.current_mission.extra_boss_reinforcements(),
+                    match level {
+                        11 => 1,
+                        14 | 17 => 2,
+                        _ => 0,
+                    }
+                );
+            }
+            game.next_mission();
+        }
+    }
+
+    #[test]
+    fn dreadnought_pair_requires_both_kills_and_rewards_each_even_in_the_same_frame() {
+        let bounds = vec2(1280.0, 720.0);
+        for simultaneous in [false, true] {
+            let mut game = Game::new(bounds);
+            game.current_mission = get_mission(8);
+            game.start_mission();
+            game.mission_progress.enemies_defeated = 6;
+            for boss in &mut game.bosses {
+                boss.health = 1.0;
+            }
+            let shot_at = |boss: &Boss| Bullet {
+                pos: boss.pos + vec2(0.0, 24.0),
+                vel: Vec2::ZERO,
+                owner: Some(0),
+                life_time: BULLET_LIFETIME,
+                style: BulletStyle::Player,
+                homing: false,
+                damage: PLAYER_BULLET_DAMAGE,
+                radius: PLAYER_BULLET_RADIUS,
+            };
+            game.bullets.push(shot_at(&game.bosses[0]));
+            if simultaneous {
+                game.bullets.push(shot_at(&game.bosses[1]));
+            } else {
+                let outcome = game.step([PilotInput::default(); MAX_PILOTS], bounds, 0.0, 0.0);
+                assert!(matches!(outcome, BattleOutcome::Playing));
+                assert_eq!(game.mission_progress.bosses_defeated, 1);
+                assert_eq!(game.bosses.len(), 1);
+                game.bullets.push(shot_at(&game.bosses[0]));
+            }
+            let outcome = game.step([PilotInput::default(); MAX_PILOTS], bounds, 0.0, 0.0);
+            assert!(matches!(outcome, BattleOutcome::Success));
+            assert_eq!(game.mission_progress.bosses_defeated, 2);
+            assert!(game.bosses.is_empty());
+            assert_eq!(game.score, 2 * BOSS_MAX_HEALTH as u32 * SCORE_PER_ENEMY_HP);
+            assert_eq!(game.solo_pilot().mission_points(), 2);
+            assert_eq!(
+                game.loot_items
+                    .iter()
+                    .filter(|loot| matches!(loot.item_type, LootType::RareMetal(10..=49)))
+                    .count(),
+                2
+            );
+        }
     }
 }

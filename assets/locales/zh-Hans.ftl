@@ -16,6 +16,7 @@ goal_heavy_ships = 击毁重型战舰
 goal_scrap = 收集废料
 goal_survive = 存活（秒）
 obj_destroy_boss = 击败无畏舰
+obj_destroy_bosses = 击败无畏舰编队
 press_space = 出击 [空格]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = 尘埃行动
 mission_kamikaze = 自爆机突袭
 mission_scrap_yard = 废料场
 mission_dreadnought = 首领：无畏舰
+mission_dreadnoughts = 首领：无畏舰编队
 mission_deep_space = 深空第 { $level } 区
 
 update_check = 检查更新

@@ -32,11 +32,29 @@ pub struct Mission {
 }
 
 impl Mission {
+    pub const SPECIAL_INTERVAL: u32 = 3;
+    pub const FIRST_DREADNOUGHT_LEVEL: u32 = 5;
+
     pub fn arrival_duration(&self) -> f32 {
         match self.kind {
             MissionKind::Space => 4.5,
             MissionKind::Ground => 1.8,
         }
+    }
+
+    pub fn dreadnought_count(&self) -> u32 {
+        self.objectives
+            .iter()
+            .find_map(|objective| match *objective {
+                MissionObjective::DefeatBosses(count) => Some(count),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+
+    pub fn extra_boss_reinforcements(&self) -> usize {
+        let second_encounter = Self::FIRST_DREADNOUGHT_LEVEL + Self::SPECIAL_INTERVAL;
+        (self.level_id.saturating_sub(second_encounter) / Self::SPECIAL_INTERVAL).min(2) as usize
     }
 }
 
@@ -55,7 +73,7 @@ pub enum MissionObjective {
     DefeatHeavyShips(u32),
     CollectScrap(u32),
     Survive(u32),
-    DefeatBoss,
+    DefeatBosses(u32),
     DefeatGroundWaves(u32),
 }
 
@@ -68,8 +86,8 @@ impl MissionObjective {
             | Self::DefeatHeavyShips(target)
             | Self::CollectScrap(target)
             | Self::DefeatGroundWaves(target)
+            | Self::DefeatBosses(target)
             | Self::Survive(target) => target,
-            Self::DefeatBoss => 1,
         }
     }
 }
@@ -239,6 +257,8 @@ pub struct Boss {
     pub pos: Vec2,
     #[serde(skip)]
     pub vel: Vec2,
+    #[serde(skip)]
+    pub patrol_in_left_half: Option<bool>,
     pub rotation: f32,
     pub health: f32,
     pub max_health: f32,
@@ -757,6 +777,7 @@ impl Boss {
         Self {
             pos,
             vel: vec2(68.0, 24.0),
+            patrol_in_left_half: None,
             rotation: std::f32::consts::FRAC_PI_2,
             health: BOSS_MAX_HEALTH,
             max_health: BOSS_MAX_HEALTH,

@@ -16,6 +16,7 @@ goal_heavy_ships = 重装艦を撃破する
 goal_scrap = スクラップを回収する
 goal_survive = 生き延びる（秒）
 obj_destroy_boss = ドレッドノートを撃破する
+obj_destroy_bosses = 複数のドレッドノートを撃破する
 press_space = 出撃 [SPACE]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = ダスト作戦
 mission_kamikaze = 特攻機の襲撃
 mission_scrap_yard = スクラップ置き場
 mission_dreadnought = ボス：ドレッドノート
+mission_dreadnoughts = ボス：ドレッドノート艦隊
 mission_deep_space = 深宇宙セクター { $level }
 
 update_check = 更新を確認

@@ -16,6 +16,7 @@ goal_heavy_ships = 중장갑 함선 격파
 goal_scrap = 고철 수집
 goal_survive = 생존 (초)
 obj_destroy_boss = 드레드노트 격파
+obj_destroy_bosses = 드레드노트 편대 격파
 press_space = 출격 [SPACE]
 
 ## Mission results and pause
@@ -166,6 +167,7 @@ mission_dust = 먼지 작전
 mission_kamikaze = 자폭기 습격
 mission_scrap_yard = 고철 처리장
 mission_dreadnought = 보스: 드레드노트
+mission_dreadnoughts = 보스: 드레드노트 편대
 mission_deep_space = 심우주 구역 { $level }
 
 update_check = 업데이트 확인

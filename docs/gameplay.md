@@ -6,9 +6,9 @@
 
 ## Missions and upgrades
 
-Choose a ship before the first briefing. The briefing lists the objectives and shows silhouettes of enemies you may encounter. Press Space to deploy, then complete every objective to advance. Objectives include destroying ships or asteroids, surviving for a set time, and collecting scrap. Mission five requires defeating the Dreadnought and six enemy ships in solo play.
+Choose a ship before the first briefing. The briefing lists the objectives and shows silhouettes of enemies you may encounter. Press Space to deploy, then complete every objective to advance. Objectives include destroying ships or asteroids, surviving for a set time, and collecting scrap. Mission 5 requires defeating one Dreadnought and six enemy ships in solo play. From mission 8, two Dreadnoughts show up every three missions. Their reinforcement waves get larger in missions 11 and 14.
 
-Mission six, **Rust Mine**, takes the campaign into [ground combat](#ground-combat).
+Missions 3, 6, 9, and every third mission after that take the campaign into [ground combat](#ground-combat) at **Rust Mine**.
 
 After each successful mission, enter the Mercenary Market and spend scrap and rare metal on ship upgrades. **Sell scrap** converts every seven scrap into one rare metal and leaves any remainder. **Dual Cannons** adds a second shot to each volley. Alpha and Specter fire both shots forward, while Delta and Vector fire one shot forward and one backward.
 
@@ -18,7 +18,7 @@ In solo play, the first defeat offers one quick retry. Press R or select **New R
 
 ## Ground combat
 
-In mission six, **Rust Mine**, leave the ship and hold a mining outpost against three waves of maintenance robots. Move with WASD or the arrow keys, aim with the mouse, and hold Space or the left mouse button to fire. Walk over [pickups](loot.md#ground-pickups) dropped by robots or supplied between waves. After the final wave, collect the gold before the timer expires.
+At **Rust Mine**, leave the ship and hold a mining outpost against three waves of maintenance robots. Move with WASD or the arrow keys, aim with the mouse, and hold Space or the left mouse button to fire. Walk over [pickups](loot.md#ground-pickups) dropped by robots or supplied between waves. After the final wave, collect the gold before the timer expires.
 
 Crates, compressors, and barriers are rearranged on each deployment. They block both pilots and robots and stop shots from either side. From the second wave, some robots flash before firing pink projectiles. Use cover to break their line of fire.
 

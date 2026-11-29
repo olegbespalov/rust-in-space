@@ -129,36 +129,51 @@ pub fn get_mission(level: u32) -> Mission {
             enemy_spawn_interval: 2.5,
             asteroid_count: 12,
         },
-        5 => Mission {
-            level_id: 5,
-            kind: MissionKind::Space,
-            title: "Boss: Dreadnought".to_string(),
-            objectives: vec![DefeatBoss, DefeatEnemies(6)],
-            enemy_spawn_interval: 6.0,
-            asteroid_count: 0,
-        },
-        6 => Mission {
-            level_id: 6,
+        level if level > 0 && level.is_multiple_of(Mission::SPECIAL_INTERVAL) => Mission {
+            level_id: level,
             kind: MissionKind::Ground,
             title: "Rust Mine".to_string(),
             objectives: vec![DefeatGroundWaves(crate::game::ground::WAVE_COUNT)],
             enemy_spawn_interval: 0.0,
             asteroid_count: 0,
         },
+        level
+            if level >= Mission::FIRST_DREADNOUGHT_LEVEL
+                && (level - Mission::FIRST_DREADNOUGHT_LEVEL)
+                    .is_multiple_of(Mission::SPECIAL_INTERVAL) =>
+        {
+            let count = if level == Mission::FIRST_DREADNOUGHT_LEVEL {
+                1
+            } else {
+                2
+            };
+            Mission {
+                level_id: level,
+                kind: MissionKind::Space,
+                title: if count == 1 {
+                    "Boss: Dreadnought".to_string()
+                } else {
+                    "Bosses: Dreadnoughts".to_string()
+                },
+                objectives: vec![DefeatBosses(count), DefeatEnemies(6)],
+                enemy_spawn_interval: 6.0,
+                asteroid_count: 0,
+            }
+        }
         _ => Mission {
             level_id: level,
             kind: MissionKind::Space,
             title: format!("Deep Space sector {level}"),
-            objectives: match level % 3 {
-                2 => vec![Survive(50 + level.min(30)), DefeatHeavyShips(3)],
-                0 => vec![
+            objectives: match (level / Mission::SPECIAL_INTERVAL + 1) % 3 {
+                1 => vec![Survive(50 + level.min(30)), DefeatHeavyShips(3)],
+                2 => vec![
                     DefeatEnemies(level.saturating_add(10)),
                     DefeatInterceptors(4),
                 ],
                 _ => vec![CollectScrap(25 + level / 2), DefeatHeavyShips(3)],
             },
-            enemy_spawn_interval: (1.5 - ((level - 1) as f32 * 0.1)).max(0.5),
-            asteroid_count: 10 + (level - 1) as usize,
+            enemy_spawn_interval: (1.5 - level.saturating_sub(1) as f32 * 0.1).max(0.5),
+            asteroid_count: 10 + level.saturating_sub(1) as usize,
         },
     }
 }
