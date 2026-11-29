@@ -3,7 +3,11 @@ use crate::components::Ship;
 use crate::resources::Resources;
 use macroquad::prelude::*;
 
-const PANEL: Color = Color::from_hex(0x271f26);
+pub(super) const PANEL_OPACITY: f32 = 0.35;
+const PANEL: Color = Color {
+    a: PANEL_OPACITY,
+    ..Color::from_hex(0x271f26)
+};
 const ACCENT: Color = Color::from_hex(0xa36549);
 const HEADING: Color = Color::from_hex(0xffe4ac);
 pub const DETAIL: Color = Color::from_hex(0xaec9c3);

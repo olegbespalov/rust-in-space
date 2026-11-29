@@ -11,7 +11,7 @@ use crate::game::constants::{
 use crate::game::{upgrade_definition, Game, Pilot, UpgradeSelection, MAX_PILOTS, UPGRADABLE_IDS};
 use crate::model_sprite::ModelSprite;
 use crate::resources::Resources;
-use hud::{inventory_label, Hud, DETAIL, METER_STRIDE};
+use hud::{inventory_label, Hud, DETAIL, METER_STRIDE, PANEL_OPACITY};
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 use std::borrow::Cow;
@@ -847,17 +847,12 @@ pub fn render_battle_hud(game: &Game, lan: Option<LanView<'_>>, resources: &Reso
 
 fn draw_lan_minimap(game: &Game, view: LanView<'_>, anchor: Vec2, res: &Resources) {
     const WIDTH: f32 = 168.0;
+    const BACKGROUND: Color = Color::new(0.0, 0.0, 0.0, PANEL_OPACITY);
     let scale = WIDTH / game.bounds.x;
     let height = game.bounds.y * scale;
     let origin = anchor - vec2(WIDTH, 0.0);
     let area = view.area;
-    draw_rectangle(
-        origin.x,
-        origin.y,
-        WIDTH,
-        height,
-        Color::new(0.0, 0.0, 0.0, 0.65),
-    );
+    draw_rectangle(origin.x, origin.y, WIDTH, height, BACKGROUND);
     draw_rectangle_lines(origin.x, origin.y, WIDTH, height, 1.0, GRAY);
     draw_rectangle_lines(
         origin.x + area.x * scale,
@@ -906,7 +901,7 @@ fn draw_lan_minimap(game: &Game, view: LanView<'_>, anchor: Vec2, res: &Resource
                 LIGHTGRAY
             };
             let row = Rect::new(origin.x, row_y, WIDTH, 23.0);
-            draw_rectangle(row.x, row.y, row.w, row.h, Color::new(0.0, 0.0, 0.0, 0.65));
+            draw_rectangle(row.x, row.y, row.w, row.h, BACKGROUND);
             let mut name_bounds = row;
             if slot != view.slot {
                 const HP_WIDTH: f32 = 66.0;
