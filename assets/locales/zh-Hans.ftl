@@ -7,6 +7,44 @@ diff_blackhole = 黑洞（困难）
 change_lang = 按 [L] 切换语言
 
 ## Mission briefing
+briefing_scrap_dealer = 废料商 · 佣兵市场
+briefing_dust =
+    试了三次，引擎总算点着了。
+    清掉小行星，赶走掠袭者。
+    剩下的带回来，我来找买家。
+briefing_kamikaze =
+    你动静可不小，拦截机已经在路上了。
+    撑过这场伏击，小心那些直接撞过来的船。
+briefing_first_mine =
+    锈蚀矿场的人听说了你上次出航的事。
+    他们想请你帮忙对付维修机器人。
+    把船停好，接下来得靠双腿。
+briefing_scrap_yard =
+    两艘货船困在废料场另一头。
+    击落重型战舰，捡回废料。
+    航道一通，货船就能跟上你。
+briefing_first_dreadnought =
+    货船上的人都在聊你。
+    有个无畏舰舰长刚问了你的呼号。
+    清掉护航舰，再击落无畏舰。
+briefing_first_route =
+    今早我在港口航图上看见了你的呼号。
+    矿场又来求援了。还穿上次那双靴子就行。
+briefing_mine =
+    锈蚀矿场又来消息了。
+    停好船，守住前哨，击退维修机器人。
+briefing_dreadnoughts =
+    两艘无畏舰堵住了航道。
+    小心护航舰，两艘都得击落。
+briefing_salvage =
+    那片残骸里有好金属。
+    击落重型战舰，把废料带给我。
+briefing_hold =
+    重型战舰正往你的星区逼近。
+    击落它们，坚持到战斗结束。
+briefing_patrol =
+    掠袭者又回到航道上了。
+    打散巡逻队，小心拦截机。
 mission = 任务
 objectives = 目标：
 goal_enemies = 击毁敌舰

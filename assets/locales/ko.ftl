@@ -7,6 +7,44 @@ diff_blackhole = 블랙홀 (어려움)
 change_lang = [L]로 언어 변경
 
 ## Mission briefing
+briefing_scrap_dealer = 고철상 · 용병 시장
+briefing_dust =
+    세 번 만에 겨우 시동이 걸렸군.
+    소행성을 치우고 약탈선을 쫓아내.
+    남은 건 가져와. 내가 팔아 줄 테니.
+briefing_kamikaze =
+    꽤 요란했어. 요격기들이 벌써 오고 있군.
+    매복을 견뎌 내. 들이받는 놈들을 조심하고.
+briefing_first_mine =
+    녹슨 광산에도 지난 비행 소문이 돌았어.
+    정비 로봇 문제로 네 도움이 필요하대.
+    함선을 대고, 거기서부터는 걸어가.
+briefing_scrap_yard =
+    폐기장 너머에 화물선 두 척이 갇혔어.
+    중장갑 함선을 격추하고 고철을 수거해.
+    길이 열리면 화물선들이 뒤따라갈 거야.
+briefing_first_dreadnought =
+    화물선 조종사들이 온통 네 얘기뿐이야.
+    드레드노트 함장이 방금 네 호출부호를 물어봐서 말이지.
+    호위 함선을 처리하고 드레드노트를 격추해.
+briefing_first_route =
+    아침에 항구 항로도에서 네 호출부호를 봤어.
+    광산에서 또 도와 달래. 지난번 그 부츠면 돼.
+briefing_mine =
+    녹슨 광산에서 또 연락이 왔어.
+    함선을 대고 정비 로봇으로부터 전초기지를 지켜.
+briefing_dreadnoughts =
+    드레드노트 두 척이 항로를 막고 있어.
+    호위를 조심해. 두 척 다 격추해야 해.
+briefing_salvage =
+    저 잔해에 쓸 만한 금속이 있어.
+    중장갑 함선을 격추하고 고철을 가져와.
+briefing_hold =
+    중장갑 함선이 네 구역으로 접근 중이야.
+    놈들을 격추하고 끝까지 버텨.
+briefing_patrol =
+    약탈선이 항로에 다시 나타났어.
+    순찰대를 흩어 놓고 요격기를 조심해.
 mission = 임무
 objectives = 목표:
 goal_enemies = 적 함선 격파

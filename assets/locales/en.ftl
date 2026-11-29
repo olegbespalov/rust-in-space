@@ -7,6 +7,44 @@ diff_blackhole = BLACK HOLE (Hard)
 change_lang = Press [L] to change Language
 
 ## Mission briefing
+briefing_scrap_dealer = Scrap Dealer · Mercenary Market
+briefing_dust =
+    Third time's the charm. Your engine caught.
+    Clear the rocks and shake off the raiders.
+    Bring back anything I can sell.
+briefing_kamikaze =
+    You made some noise out there. The interceptors heard.
+    Ride out the ambush. Watch for the ramming ships.
+briefing_first_mine =
+    The Rust Mine crew heard about your flight.
+    They've asked for help with their maintenance bots.
+    Dock the ship. You'll have to go in on foot.
+briefing_scrap_yard =
+    Two freighters are stuck behind the scrapyard.
+    Take out the heavy guns and clear the scrap.
+    Once the lane is open, the freighters can follow.
+briefing_first_dreadnought =
+    That freighter crew has been talking about you.
+    A Dreadnought captain just asked for your call sign.
+    Take down the escort and bring that ship down.
+briefing_first_route =
+    I saw your call sign on the port chart this morning.
+    The mine crew needs help again. Same boots as before.
+briefing_mine =
+    The Rust Mine crew called again.
+    Dock and hold the outpost against the maintenance bots.
+briefing_dreadnoughts =
+    Two Dreadnoughts are blocking the route.
+    Watch their escorts. Bring both ships down.
+briefing_salvage =
+    There's good metal in that debris field.
+    Take out the heavy ships and bring me the scrap.
+briefing_hold =
+    The heavy ships are closing in on your sector.
+    Knock them out and stay in the fight.
+briefing_patrol =
+    The raiders are back on the route.
+    Break up the patrol and watch for interceptors.
 mission = MISSION
 objectives = OBJECTIVES:
 goal_enemies = Defeat enemy ships

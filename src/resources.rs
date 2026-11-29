@@ -24,6 +24,7 @@ pub struct Resources {
     pub logo: Texture2D,
     pub background: Texture2D,
     pub shop_background: Texture2D,
+    pub scrap_dealer_portrait: Texture2D,
     pub font: Option<Font>,
     japanese_font: OnceCell<Font>,
     chinese_font: OnceCell<Font>,
@@ -151,6 +152,10 @@ impl Resources {
         background.set_filter(FilterMode::Nearest);
         let shop_background = load_texture("assets/mercenary_port.png").await.unwrap();
         shop_background.set_filter(FilterMode::Linear);
+        let scrap_dealer_portrait = load_texture("assets/portraits/scrap_dealer.png")
+            .await
+            .unwrap();
+        scrap_dealer_portrait.set_filter(FilterMode::Linear);
 
         let bullet: Texture2D = load_texture("assets/bullet.png").await.unwrap();
         bullet.set_filter(FilterMode::Nearest);
@@ -254,6 +259,7 @@ impl Resources {
             logo,
             background,
             shop_background,
+            scrap_dealer_portrait,
             font,
             japanese_font: OnceCell::new(),
             chinese_font: OnceCell::new(),

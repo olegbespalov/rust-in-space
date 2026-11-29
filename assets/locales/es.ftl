@@ -7,6 +7,44 @@ diff_blackhole = AGUJERO NEGRO (difícil)
 change_lang = Pulsa [L] para cambiar de idioma
 
 ## Mission briefing
+briefing_scrap_dealer = Chatarrero · Mercado de mercenarios
+briefing_dust =
+    A la tercera arrancó el motor. Ya era hora.
+    Despeja el campo y ahuyenta a los saqueadores.
+    Tráeme lo que quede. Yo le busco comprador.
+briefing_kamikaze =
+    Has hecho ruido. Ya vienen los interceptores.
+    Aguanta la emboscada y ojo con los que embisten.
+briefing_first_mine =
+    En la Mina oxidada se han enterado de tu vuelo.
+    Piden ayuda con sus robots de mantenimiento.
+    Atraca. A partir de ahí tendrás que ir a pie.
+briefing_scrap_yard =
+    Hay dos cargueros atrapados tras el desguace.
+    Derriba las naves pesadas y recoge la chatarra.
+    Cuando despejes el paso, los cargueros te seguirán.
+briefing_first_dreadnought =
+    En los cargueros no hablan de otra cosa.
+    Un capitán de acorazado preguntó por tu indicativo.
+    Acaba con la escolta y derriba el acorazado.
+briefing_first_route =
+    Esta mañana vi tu indicativo en el mapa del puerto.
+    La mina vuelve a pedir ayuda. Ponte las mismas botas.
+briefing_mine =
+    Han vuelto a llamar de la Mina oxidada.
+    Atraca y repele a los robots de mantenimiento.
+briefing_dreadnoughts =
+    Dos acorazados bloquean la ruta.
+    Ojo con la escolta. Hay que derribar a los dos.
+briefing_salvage =
+    En ese campo de restos hay metal del bueno.
+    Derriba las naves pesadas y tráeme la chatarra.
+briefing_hold =
+    Las naves pesadas entran en tu sector.
+    Derríbalas y aguanta hasta el final.
+briefing_patrol =
+    Los saqueadores han vuelto a la ruta.
+    Dispersa la patrulla y vigila a los interceptores.
 mission = MISIÓN
 objectives = OBJETIVOS:
 goal_enemies = Destruye naves enemigas

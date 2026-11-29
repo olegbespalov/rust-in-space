@@ -285,6 +285,7 @@ impl SessionUi {
                     state.player_name(slot),
                     &ships,
                     action,
+                    get_time() - self.phase_started_at,
                     res,
                 );
                 if matches!(action, BriefingAction::Launch)

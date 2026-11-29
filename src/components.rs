@@ -103,7 +103,7 @@ pub enum GameState {
     EnemyCodex(usize),
     Lan(Box<crate::lan::LanMode>),
     ShipSelection(ShipKind),
-    Briefing, // briefing screen before the mission
+    Briefing(f64),
     LaunchSequence(f32),
     Playing,
     Paused,         // game is paused

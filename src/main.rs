@@ -332,7 +332,7 @@ async fn main() {
                         DevMenuItem::Start => {
                             game.reset(*ship, bounds);
                             game.current_mission = systems::get_mission(*level);
-                            state = GameState::Briefing;
+                            state = GameState::Briefing(get_time());
                         }
                         DevMenuItem::Shop => {
                             game.reset(*ship, bounds);
@@ -385,11 +385,11 @@ async fn main() {
                     game.reset(selected_ship, vec2(screen_width(), screen_height()));
                     retry_available = !dev_mode;
                     audio.play_sfx(&resources.audio, audio::AudioCue::UiConfirm);
-                    state = GameState::Briefing;
+                    state = GameState::Briefing(get_time());
                 }
             }
 
-            GameState::Briefing => {
+            GameState::Briefing(started_at) => {
                 audio.play_music(&resources.audio, MusicTrack::Menu);
                 let ships = game
                     .pilots
@@ -400,6 +400,7 @@ async fn main() {
                     player_name,
                     &ships,
                     BriefingAction::Launch,
+                    get_time() - started_at,
                     &resources,
                 );
 
@@ -541,7 +542,7 @@ async fn main() {
                     } else if upgrade_selection.0 == UpgradeSelection::CONTINUE_INDEX {
                         game.next_mission();
                         audio.play_sfx(&resources.audio, audio::AudioCue::UiConfirm);
-                        state = GameState::Briefing;
+                        state = GameState::Briefing(get_time());
                     } else if let Some(id) = upgrade_selection.selected() {
                         let _ = game.solo_pilot_mut().buy_upgrade(id);
                     }
@@ -578,7 +579,7 @@ async fn main() {
                     retry_available = false;
                     game.reset(ship.kind, vec2(screen_width(), screen_height()));
                     audio.play_sfx(&resources.audio, audio::AudioCue::UiConfirm);
-                    state = GameState::Briefing;
+                    state = GameState::Briefing(get_time());
                 } else {
                     state = GameState::GameOver { elapsed };
                 }

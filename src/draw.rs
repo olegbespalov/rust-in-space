@@ -1,3 +1,4 @@
+mod briefing;
 pub(crate) mod hud;
 
 use crate::components::{
@@ -1529,10 +1530,11 @@ pub fn render_briefing(
     player_name: &str,
     ships: &[Option<ShipKind>],
     action: BriefingAction,
+    elapsed: f64,
     res: &Resources,
 ) -> bool {
     let screen = vec2(screen_width(), screen_height());
-    let frame = vec2(960.0, 660.0);
+    let frame = vec2(960.0, 796.0);
     let scale = (screen / frame).min_element().min(1.2);
     let origin = (screen - frame * scale) / 2.0;
     let rect = |x, y, w, h| {
@@ -1559,9 +1561,11 @@ pub fn render_briefing(
         WHITE,
         res,
     );
+    briefing::draw_transmission(mission, band(113.0, 124.0), scale, elapsed, res);
+
     draw_menu_label(
         &res.lang.t("objectives"),
-        band(113.0, 32.0),
+        band(249.0, 32.0),
         21,
         LIGHTGRAY,
         res,
@@ -1574,11 +1578,11 @@ pub fn render_briefing(
         } else {
             format!("{label}  {}", objective.target())
         };
-        draw_menu_label(&text, band(145.0 + row as f32 * 32.0, 32.0), 23, WHITE, res);
+        draw_menu_label(&text, band(281.0 + row as f32 * 32.0, 32.0), 23, WHITE, res);
     }
 
-    let fleet = rect(16.0, 223.0, 320.0, 355.0);
-    let threats = rect(416.0, 223.0, 528.0, 355.0);
+    let fleet = rect(16.0, 359.0, 320.0, 355.0);
+    let threats = rect(416.0, 359.0, 528.0, 355.0);
     for (panel, fill, edge) in [
         (fleet, Color::from_rgba(15, 38, 56, 238), SKYBLUE),
         (threats, Color::from_rgba(91, 53, 49, 242), ORANGE),
@@ -1589,15 +1593,15 @@ pub fn render_briefing(
 
     draw_menu_label(
         &pilot_label("commander_title", player_name, res),
-        rect(16.0, 234.0, 320.0, 36.0),
+        rect(16.0, 370.0, 320.0, 36.0),
         21,
         SKYBLUE,
         res,
     );
-    draw_menu_label("VS", rect(336.0, 377.0, 80.0, 70.0), 36, WHITE, res);
+    draw_menu_label("VS", rect(336.0, 513.0, 80.0, 70.0), 36, WHITE, res);
     draw_menu_label(
         &res.lang.t("briefing_threats"),
-        rect(416.0, 234.0, 528.0, 36.0),
+        rect(416.0, 370.0, 528.0, 36.0),
         21,
         ORANGE,
         res,
@@ -1613,7 +1617,7 @@ pub fn render_briefing(
         {
             draw_menu_label(
                 &res.lang.t(key),
-                rect(21.0, 506.0 + row as f32 * 21.0, 310.0, 20.0),
+                rect(21.0, 642.0 + row as f32 * 21.0, 310.0, 20.0),
                 15,
                 LIGHTGRAY,
                 res,
@@ -1652,7 +1656,7 @@ pub fn render_briefing(
             } else {
                 "press_space"
             }),
-            rect(285.0, 593.0, 390.0, 52.0),
+            rect(285.0, 729.0, 390.0, 52.0),
             24,
             false,
             res,
@@ -1660,7 +1664,7 @@ pub fn render_briefing(
         BriefingAction::WaitForHost => {
             draw_menu_label(
                 &res.lang.t("lan_wait_launch"),
-                band(593.0, 52.0),
+                band(729.0, 52.0),
                 20,
                 SKYBLUE,
                 res,
@@ -2104,8 +2108,21 @@ pub fn render_upgrade_bay(
     let start_y = upgrade_bay_rows_top(height);
     draw_rectangle(0.0, 0.0, width, height, Color::new(0.015, 0.02, 0.06, 0.62));
     let header_height = start_y - roster_space;
-    let header_bounds =
-        |top, height| Rect::new(0.0, top * header_height, width, height * header_height);
+    let portrait_size = (header_height * 0.66).min(width * 0.11).min(112.0);
+    briefing::draw_dealer_portrait(
+        vec2(width * 0.04, (header_height - portrait_size) / 2.0),
+        portrait_size,
+        0,
+        res,
+    );
+    let header_bounds = |top, height| {
+        Rect::new(
+            width * 0.16,
+            top * header_height,
+            width * 0.68,
+            height * header_height,
+        )
+    };
     draw_menu_label(
         &res.lang.t("upgrade_bay_title"),
         header_bounds(0.12, 0.25),

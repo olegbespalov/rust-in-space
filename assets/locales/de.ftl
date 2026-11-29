@@ -7,6 +7,44 @@ diff_blackhole = SCHWARZES LOCH (Schwer)
 change_lang = Drücke [L] um Sprache zu ändern
 
 ## Mission briefing
+briefing_scrap_dealer = Schrotthändler · Söldnermarkt
+briefing_dust =
+    Beim dritten Versuch ist dein Motor angesprungen.
+    Räum das Feld frei und vertreib die Plünderer.
+    Was übrig bleibt, bringst du mir.
+briefing_kamikaze =
+    Du hast Staub aufgewirbelt. Die Abfangjäger kommen.
+    Halte durch und pass auf die Rammschiffe auf.
+briefing_first_mine =
+    Die Leute in der Rostmine kennen deinen letzten Flug.
+    Sie brauchen Hilfe mit ihren Wartungsrobotern.
+    Leg an. Von da geht es zu Fuß weiter.
+briefing_scrap_yard =
+    Hinter dem Schrottplatz sitzen zwei Frachter fest.
+    Schalte die schweren Jäger aus und sammle Schrott.
+    Ist die Route frei, können dir die Frachter folgen.
+briefing_first_dreadnought =
+    Die Frachterbesatzungen reden nur noch von dir.
+    Ein Dreadnought-Kapitän fragte nach deinem Rufzeichen.
+    Schalte die Eskorte und den Dreadnought aus.
+briefing_first_route =
+    Heute stand dein Rufzeichen auf der Hafenkarte.
+    Die Mine braucht wieder Hilfe. Gleiche Stiefel.
+briefing_mine =
+    Die Rostmine hat sich wieder gemeldet.
+    Leg an und wehr die Wartungsroboter ab.
+briefing_dreadnoughts =
+    Zwei Dreadnoughts blockieren die Route.
+    Pass auf ihre Eskorte auf. Beide müssen weg.
+briefing_salvage =
+    In dem Trümmerfeld steckt gutes Metall.
+    Schalte die schweren Jäger aus und bring mir Schrott.
+briefing_hold =
+    Die schweren Jäger rücken in deinen Sektor vor.
+    Schalte sie aus und halte bis zum Ende durch.
+briefing_patrol =
+    Die Plünderer sind wieder auf der Route.
+    Zerschlag die Patrouille. Vorsicht vor Abfangjägern.
 mission = MISSION
 objectives = ZIELE:
 goal_enemies = Feindschiffe zerstören
